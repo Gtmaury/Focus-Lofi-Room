@@ -41,3 +41,11 @@ export async function loadDisplayPrefs(store: KeyValueStore): Promise<DisplayPre
   const raw = await readJson(store, STORAGE_KEYS.display, null);
   return normalizeDisplayPrefs(raw);
 }
+
+export async function persistLocale(store: KeyValueStore, locale: string): Promise<void> {
+  await store.setItem(STORAGE_KEYS.locale, locale);
+}
+
+export async function loadLocale(store: KeyValueStore): Promise<string | null> {
+  return store.getItem(STORAGE_KEYS.locale);
+}

@@ -4,10 +4,17 @@ import { AudioTrackManifest } from "@/audio/AudioTrackManifest";
 import {
   DEFAULT_DISPLAY_PREFS,
   normalizeDisplayPrefs,
-  toggleDisplayMode,
+  toggleCrt,
   toggleScanlines,
   type DisplayPrefs,
 } from "@/domain/display";
+import {
+  detectDefaultLocale,
+  normalizeLocale,
+  translate,
+  type I18nKey,
+  type Locale,
+} from "@/domain/i18n";
 import { createEntitlementState, canUseScene, isSceneLocked } from "@/domain/entitlements";
 import { createDefaultMixerState, normalizeMixerState, setMasterMuted, setTrackEnabled, setTrackVolume } from "@/domain/mixer";
 import { addTask, clearCompleted, deleteTask, editTask, normalizeTasks, toggleTask } from "@/domain/tasks";
@@ -59,8 +66,11 @@ interface FocusRoomContextValue {
   entitlements: EntitlementState;
   tipConfig: ReturnType<typeof getTipConfig>;
   display: DisplayPrefs;
-  toggleMode: () => void;
+  toggleCrtPref: () => void;
   toggleScanlinesPref: () => void;
+  locale: Locale;
+  setLocale: (locale: Locale) => void;
+  t: (key: I18nKey) => string;
 }
 
 const FocusRoomContext = createContext<FocusRoomContextValue | null>(null);
@@ -76,6 +86,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   const [mixer, setMixer] = useState<MixerState>(() => createDefaultMixerState(AudioTrackManifest));
   const [tasks, setTasks] = useState<DailyTask[]>([]);
   const [display, setDisplay] = useState<DisplayPrefs>(DEFAULT_DISPLAY_PREFS);
+  const [locale, setLocaleState] = useState<Locale>("en");
   const timerRef = useRef(timer);
   timerRef.current = timer;
 
@@ -84,12 +95,13 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
-      const [storedScene, storedMixer, storedTimer, storedTasks, storedDisplay] = await Promise.all([
+      const [storedScene, storedMixer, storedTimer, storedTasks, storedDisplay, storedLocale] = await Promise.all([
         platformStore.getItem(STORAGE_KEYS.sceneId),
         readJson(platformStore, STORAGE_KEYS.mixer, null),
         readJson<TimerState | null>(platformStore, STORAGE_KEYS.timer, null),
         readJson(platformStore, STORAGE_KEYS.tasks, []),
         readJson(platformStore, STORAGE_KEYS.display, null),
+        platformStore.getItem(STORAGE_KEYS.locale),
       ]);
       if (cancelled) return;
       if (storedScene) setSceneId(storedScene);
@@ -100,6 +112,8 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
       }
       setTasks(normalizeTasks(storedTasks));
       setDisplay(normalizeDisplayPrefs(storedDisplay));
+      const fallback = detectDefaultLocale(typeof navigator !== "undefined" ? navigator.language : null);
+      setLocaleState(normalizeLocale(storedLocale, fallback));
       setHydrated(true);
     }
     void hydrate();
@@ -135,6 +149,11 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   }, [hydrated, display]);
 
   useEffect(() => {
+    if (!hydrated) return;
+    void platformStore.setItem(STORAGE_KEYS.locale, locale);
+  }, [hydrated, locale]);
+
+  useEffect(() => {
     const id = setInterval(() => {
       const currentNow = Date.now();
       setNow(currentNow);
@@ -156,13 +175,13 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const next = getSceneById(id);
       if (!canUseScene(entitlements, next)) {
-        setLockedSceneMessage(`${next.name} is a Pro scene.`);
+        setLockedSceneMessage(`${next.name} ${translate(locale, "lockedScene")}`);
         return;
       }
       setLockedSceneMessage(null);
       setSceneId(next.id);
     },
-    [entitlements],
+    [entitlements, locale],
   );
 
   const value: FocusRoomContextValue = {
@@ -193,8 +212,11 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     entitlements,
     tipConfig,
     display,
-    toggleMode: () => setDisplay((current) => toggleDisplayMode(current)),
+    toggleCrtPref: () => setDisplay((current) => toggleCrt(current)),
     toggleScanlinesPref: () => setDisplay((current) => toggleScanlines(current)),
+    locale,
+    setLocale: setLocaleState,
+    t: (key) => translate(locale, key),
   };
 
   return <FocusRoomContext.Provider value={value}>{children}</FocusRoomContext.Provider>;

@@ -1,34 +1,41 @@
-export const COZY_THEME = {
-  color: {
-    espresso: "#1B130E",
-    walnutDark: "#241913",
-    walnutLight: "#3D2B21",
-    parchment: "#F4E7D3",
-    sand: "#BFA88F",
-    amber: "#E8A84E",
-    amberHover: "#F2BA68",
-    terracotta: "#D97757",
-    terracottaHover: "#E88B6D",
-    bronzeBorder: "rgba(216, 168, 108, 0.32)",
-    bronzeBorderStrong: "rgba(216, 168, 108, 0.55)",
-    bronzeTint: "rgba(216, 168, 108, 0.08)",
-    amberTint: "rgba(232, 168, 78, 0.14)",
-    amberGlow: "rgba(232, 168, 78, 0.30)",
-  },
-  surface: {
-    panelBg: "rgba(27, 19, 14, 0.65)",
-    timerBg: "rgba(27, 19, 14, 0.45)",
-    sceneCardBg: "rgba(27, 19, 14, 0.62)",
-    backdropScrim: "rgba(18, 12, 8, 0.28)",
-  },
-  radius: {
-    control: 8,
-  },
-  borderWidth: 1,
+export const COZY_DOCK_THEME = {
+  glassBg: "rgba(27, 21, 18, 0.78)",
+  glassBgElevated: "rgba(27, 21, 18, 0.88)",
+  borderBronze: "#4A3728",
+  borderActive: "rgba(242, 176, 94, 0.65)",
+  accentAmber: "#F2B05E",
+  accentAmberHover: "#E09B45",
+  textPrimary: "#F5ECE2",
+  textMuted: "#B8A694",
+  trackInactive: "#3A2C23",
+  vignetteEdge: "rgba(18, 13, 10, 0.28)",
 } as const;
 
-export const cozyControlStyle = {
-  borderRadius: COZY_THEME.radius.control,
-  borderWidth: COZY_THEME.borderWidth,
-  borderColor: COZY_THEME.color.bronzeBorder,
+export const COZY_THEME = {
+  color: {
+    espresso: "#1B1512",
+    walnutDark: "#1B1512",
+    walnutLight: "#3A2C23",
+    parchment: COZY_DOCK_THEME.textPrimary,
+    sand: COZY_DOCK_THEME.textMuted,
+    amber: COZY_DOCK_THEME.accentAmber,
+    amberHover: COZY_DOCK_THEME.accentAmberHover,
+    terracotta: "#D97757",
+    terracottaHover: "#E88B6D",
+    bronzeBorder: COZY_DOCK_THEME.borderBronze,
+    bronzeBorderStrong: COZY_DOCK_THEME.borderActive,
+    bronzeTint: "rgba(74, 55, 40, 0.35)",
+    amberTint: "rgba(242, 176, 94, 0.16)",
+    amberGlow: "rgba(242, 176, 94, 0.30)",
+  },
+  surface: {
+    panelBg: COZY_DOCK_THEME.glassBg,
+    timerBg: COZY_DOCK_THEME.glassBg,
+    sceneCardBg: COZY_DOCK_THEME.glassBgElevated,
+    backdropScrim: COZY_DOCK_THEME.vignetteEdge,
+  },
+  radius: {
+    control: 12,
+  },
+  borderWidth: 1,
 } as const;

@@ -4,4 +4,5 @@ export const STORAGE_KEYS = {
   timer: "focus-lofi:timer",
   tasks: "focus-lofi:tasks",
   display: "focus-lofi:display",
+  locale: "focus-lofi:locale",
 } as const;

@@ -1,7 +1,7 @@
 import { Platform, View } from "react-native";
 import Slider from "@react-native-community/slider";
 
-import { COZY_THEME } from "@/theme/tokens";
+import { COZY_DOCK_THEME } from "@/theme/tokens";
 
 export function CozySlider({
   testID,
@@ -26,7 +26,7 @@ export function CozySlider({
           value={value}
           onChange={(event) => onValueChange(Number(event.currentTarget.value))}
           style={{
-            background: `linear-gradient(to right, ${COZY_THEME.color.amber} 0%, ${COZY_THEME.color.amber} ${fill}%, rgba(191, 168, 143, 0.28) ${fill}%, rgba(191, 168, 143, 0.28) 100%)`,
+            background: `linear-gradient(to right, ${COZY_DOCK_THEME.accentAmber} 0%, ${COZY_DOCK_THEME.accentAmber} ${fill}%, ${COZY_DOCK_THEME.trackInactive} ${fill}%, ${COZY_DOCK_THEME.trackInactive} 100%)`,
           }}
         />
       </View>
@@ -41,9 +41,9 @@ export function CozySlider({
       step={0.01}
       value={value}
       onValueChange={onValueChange}
-      minimumTrackTintColor={COZY_THEME.color.amber}
-      maximumTrackTintColor="rgba(191, 168, 143, 0.28)"
-      thumbTintColor={COZY_THEME.color.amber}
+      minimumTrackTintColor={COZY_DOCK_THEME.accentAmber}
+      maximumTrackTintColor={COZY_DOCK_THEME.trackInactive}
+      thumbTintColor={COZY_DOCK_THEME.accentAmber}
     />
   );
 }
