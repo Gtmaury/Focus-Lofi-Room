@@ -32,7 +32,7 @@ Web static output lands in `dist/` and can be deployed with the included `vercel
 
 ## Add a scene
 
-1. Drop a 16-bit asset into `assets/scenes/` (`png`, `gif`, `webp`, `apng`, or a bundled URI). Also copy the same file to `public/scenes/<scene-id>.png` so the static web export can serve a crisp `/scenes/...` URL.
+1. Drop a 16-bit asset into `assets/scenes/` (`png`, `gif`, `webp`, `apng`, or a bundled URI). Also copy the same file to `public/scenes/<scene-id>.webp` (or matching extension) so the static web export can serve `/scenes/...`.
 2. Append one entry to `src/scenes/SceneManifest.ts`:
 
 ```ts
@@ -42,7 +42,8 @@ Web static output lands in `dist/` and can be deployed with the included `vercel
   tagline: "Short description",
   tier: "free", // or "pro"
   assetType: "static-image", // or "animated-image"
-  source: require("../../assets/scenes/my-new-scene.png"),
+  source: require("../../assets/scenes/my-new-scene.webp"),
+  webAsset: "/scenes/my-new-scene.webp",
   accentColor: "#88AADD",
 }
 ```

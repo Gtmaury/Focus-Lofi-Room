@@ -2,8 +2,19 @@ import { Image, Platform, StyleSheet, View } from "react-native";
 
 import type { SceneAsset } from "@/domain/types";
 
-export function PixelBackdrop({ scene }: { scene: SceneAsset }) {
-  const webSrc = typeof scene.source === "string" ? scene.source : `/scenes/${scene.id}.png`;
+export function PixelBackdrop({
+  scene,
+  visible,
+}: {
+  scene: SceneAsset;
+  visible: boolean;
+}) {
+  if (!visible) {
+    return <View style={[StyleSheet.absoluteFill, styles.terminal]} pointerEvents="none" />;
+  }
+
+  const webSrc =
+    scene.webAsset ?? (typeof scene.source === "string" ? scene.source : `/scenes/${scene.id}.webp`);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -11,11 +22,12 @@ export function PixelBackdrop({ scene }: { scene: SceneAsset }) {
         <img
           src={webSrc}
           alt={scene.name}
+          data-testid={`scene-wallpaper-${scene.id}`}
           style={{
             width: "100%",
             height: "100%",
             objectFit: "cover",
-            imageRendering: "pixelated",
+            imageRendering: "auto",
           }}
         />
       ) : (
@@ -38,6 +50,9 @@ const styles = StyleSheet.create({
   },
   scrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(6, 8, 18, 0.28)",
+    backgroundColor: "rgba(4, 8, 14, 0.42)",
+  },
+  terminal: {
+    backgroundColor: "#06110c",
   },
 });

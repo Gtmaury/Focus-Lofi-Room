@@ -32,7 +32,7 @@ export default function Root({ children }: PropsWithChildren) {
           dangerouslySetInnerHTML={{
             __html: `
               html, body, #root { height: 100%; overflow-x: hidden; background: #070914; }
-              img { image-rendering: pixelated; image-rendering: crisp-edges; }
+              img[data-testid^="scene-wallpaper-"] { image-rendering: auto; }
             `,
           }}
         />

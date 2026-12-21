@@ -17,14 +17,14 @@ export function ScenePicker() {
               key={item.id}
               testID={`scene-${item.id}`}
               onPress={() => selectScene(item.id)}
-              className="rounded-lg border px-3 py-2"
+              className="border-2 px-3 py-2"
               style={{
                 borderColor: active ? item.accentColor : "rgba(255,255,255,0.2)",
                 backgroundColor: active ? `${item.accentColor}33` : "rgba(10,12,24,0.72)",
                 opacity: locked ? 0.7 : 1,
               }}
             >
-              <Text className="text-xs font-semibold text-white">
+              <Text className="font-mono text-xs text-white">
                 {item.name}
                 {locked ? " · Pro" : ""}
               </Text>

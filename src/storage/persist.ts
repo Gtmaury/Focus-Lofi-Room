@@ -1,5 +1,7 @@
+import { normalizeDisplayPrefs } from "@/domain/display";
 import { normalizeMixerState } from "@/domain/mixer";
 import { normalizeTasks } from "@/domain/tasks";
+import type { DisplayPrefs } from "@/domain/display";
 import type { AudioTrack, DailyTask, MixerState } from "@/domain/types";
 
 import { readJson, writeJson, type KeyValueStore } from "./adapter";
@@ -29,4 +31,13 @@ export async function persistSceneId(store: KeyValueStore, sceneId: string): Pro
 
 export async function loadSceneId(store: KeyValueStore): Promise<string | null> {
   return store.getItem(STORAGE_KEYS.sceneId);
+}
+
+export async function persistDisplayPrefs(store: KeyValueStore, prefs: DisplayPrefs): Promise<void> {
+  await writeJson(store, STORAGE_KEYS.display, prefs);
+}
+
+export async function loadDisplayPrefs(store: KeyValueStore): Promise<DisplayPrefs> {
+  const raw = await readJson(store, STORAGE_KEYS.display, null);
+  return normalizeDisplayPrefs(raw);
 }

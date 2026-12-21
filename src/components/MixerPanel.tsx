@@ -12,13 +12,13 @@ export function MixerPanel() {
   return (
     <HudPanel accentColor={scene.accentColor} className="w-full">
       <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-sm font-semibold text-white">Sound mixer</Text>
+        <Text className="font-mono text-sm text-[#d7ffe8]">Sound mixer</Text>
         <Pressable
           testID="master-mute"
           onPress={toggleMute}
-          className="rounded-md border border-white/25 px-2 py-1"
+          className="border-2 border-white/40 px-2 py-1"
         >
-          <Text className="text-xs text-white">{mixer.masterMuted ? "Unmute" : "Master mute"}</Text>
+          <Text className="font-mono text-xs text-white">{mixer.masterMuted ? "Unmute" : "Master mute"}</Text>
         </Pressable>
       </View>
       {AudioTrackManifest.map((track) => {
@@ -27,7 +27,7 @@ export function MixerPanel() {
           <View key={track.id} className="mb-2">
             <View className="flex-row items-center justify-between">
               <Pressable testID={`track-${track.id}-toggle`} onPress={() => toggleTrack(track.id)}>
-                <Text className="text-sm text-white">
+                <Text className="font-mono text-sm text-white">
                   {state.enabled ? "●" : "○"} {track.label}
                 </Text>
               </Pressable>

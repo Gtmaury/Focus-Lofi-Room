@@ -15,7 +15,7 @@ export function TaskPanel() {
   return (
     <HudPanel accentColor={scene.accentColor} className="w-full">
       <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-sm font-semibold text-white">Daily tasks</Text>
+        <Text className="font-mono text-sm text-[#d7ffe8]">Daily tasks</Text>
         <Pressable testID="clear-completed" onPress={clearCompletedTasks}>
           <Text className="text-xs text-slate-300">Clear completed</Text>
         </Pressable>

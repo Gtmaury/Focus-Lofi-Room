@@ -1,6 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AudioTrackManifest } from "@/audio/AudioTrackManifest";
+import {
+  DEFAULT_DISPLAY_PREFS,
+  normalizeDisplayPrefs,
+  toggleDisplayMode,
+  toggleScanlines,
+  type DisplayPrefs,
+} from "@/domain/display";
 import { createEntitlementState, canUseScene, isSceneLocked } from "@/domain/entitlements";
 import { createDefaultMixerState, normalizeMixerState, setMasterMuted, setTrackEnabled, setTrackVolume } from "@/domain/mixer";
 import { addTask, clearCompleted, deleteTask, editTask, normalizeTasks, toggleTask } from "@/domain/tasks";
@@ -51,6 +58,9 @@ interface FocusRoomContextValue {
   clearCompletedTasks: () => void;
   entitlements: EntitlementState;
   tipConfig: ReturnType<typeof getTipConfig>;
+  display: DisplayPrefs;
+  toggleMode: () => void;
+  toggleScanlinesPref: () => void;
 }
 
 const FocusRoomContext = createContext<FocusRoomContextValue | null>(null);
@@ -65,6 +75,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(() => Date.now());
   const [mixer, setMixer] = useState<MixerState>(() => createDefaultMixerState(AudioTrackManifest));
   const [tasks, setTasks] = useState<DailyTask[]>([]);
+  const [display, setDisplay] = useState<DisplayPrefs>(DEFAULT_DISPLAY_PREFS);
   const timerRef = useRef(timer);
   timerRef.current = timer;
 
@@ -73,11 +84,12 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
-      const [storedScene, storedMixer, storedTimer, storedTasks] = await Promise.all([
+      const [storedScene, storedMixer, storedTimer, storedTasks, storedDisplay] = await Promise.all([
         platformStore.getItem(STORAGE_KEYS.sceneId),
         readJson(platformStore, STORAGE_KEYS.mixer, null),
         readJson<TimerState | null>(platformStore, STORAGE_KEYS.timer, null),
         readJson(platformStore, STORAGE_KEYS.tasks, []),
+        readJson(platformStore, STORAGE_KEYS.display, null),
       ]);
       if (cancelled) return;
       if (storedScene) setSceneId(storedScene);
@@ -87,6 +99,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
         setTimer(restored.state);
       }
       setTasks(normalizeTasks(storedTasks));
+      setDisplay(normalizeDisplayPrefs(storedDisplay));
       setHydrated(true);
     }
     void hydrate();
@@ -115,6 +128,11 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     if (!hydrated) return;
     void writeJson(platformStore, STORAGE_KEYS.tasks, tasks);
   }, [hydrated, tasks]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void writeJson(platformStore, STORAGE_KEYS.display, display);
+  }, [hydrated, display]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -174,6 +192,9 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     clearCompletedTasks: () => setTasks((current) => clearCompleted(current)),
     entitlements,
     tipConfig,
+    display,
+    toggleMode: () => setDisplay((current) => toggleDisplayMode(current)),
+    toggleScanlinesPref: () => setDisplay((current) => toggleScanlines(current)),
   };
 
   return <FocusRoomContext.Provider value={value}>{children}</FocusRoomContext.Provider>;

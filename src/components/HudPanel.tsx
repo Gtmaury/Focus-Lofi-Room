@@ -12,10 +12,14 @@ export function HudPanel({
 }) {
   return (
     <View
-      className={`rounded-xl border px-3 py-3 ${className}`}
+      className={`border-2 px-3 py-3 ${className}`}
       style={{
-        backgroundColor: "rgba(10, 12, 24, 0.78)",
-        borderColor: `${accentColor}66`,
+        backgroundColor: "rgba(6, 14, 12, 0.86)",
+        borderColor: accentColor,
+        borderTopColor: "#d7ffe8",
+        borderLeftColor: "#d7ffe8",
+        borderRightColor: "#1a3328",
+        borderBottomColor: "#1a3328",
       }}
     >
       {children}

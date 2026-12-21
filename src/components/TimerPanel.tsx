@@ -13,12 +13,12 @@ export function TimerPanel() {
 
   return (
     <HudPanel accentColor={scene.accentColor} className="w-full max-w-[420px]">
-      <Text className="text-center text-xs uppercase tracking-[3px] text-slate-300">
+      <Text className="text-center font-mono text-xs uppercase tracking-[3px]" style={{ color: scene.accentColor }}>
         {timer.phase === "focus" ? "Focus" : "Break"} · {timer.completedFocusSessions} done
       </Text>
       <Text
         testID="timer-display"
-        className="mt-1 text-center font-mono text-6xl text-white"
+        className="mt-1 text-center font-mono text-6xl text-[#e8ffe8]"
         style={{ fontVariant: ["tabular-nums"] }}
       >
         {formatTimerDisplay(displayMs)}
@@ -30,13 +30,13 @@ export function TimerPanel() {
             key={preset}
             testID={`preset-${preset.replace("/", "-")}`}
             onPress={() => setPreset(preset)}
-            className="rounded-md border px-3 py-1"
+            className="border-2 px-3 py-1"
             style={{
               borderColor: timer.preset === preset ? scene.accentColor : "rgba(255,255,255,0.2)",
               backgroundColor: timer.preset === preset ? `${scene.accentColor}33` : "transparent",
             }}
           >
-            <Text className="text-xs text-white">{preset === "custom" ? "Custom" : preset}</Text>
+            <Text className="font-mono text-xs text-white">{preset === "custom" ? "Custom" : preset}</Text>
           </Pressable>
         ))}
       </View>
@@ -71,19 +71,19 @@ export function TimerPanel() {
 
       <View className="mt-4 flex-row flex-wrap justify-center gap-2">
         {timer.status === "running" ? (
-          <Pressable testID="timer-pause" onPress={pause} className="rounded-md bg-white px-4 py-2">
-            <Text className="font-semibold text-slate-950">Pause</Text>
+          <Pressable testID="timer-pause" onPress={pause} className="border-2 border-[#d7ffe8] bg-[#d7ffe8] px-4 py-2">
+            <Text className="font-mono font-semibold text-slate-950">Pause</Text>
           </Pressable>
         ) : (
-          <Pressable testID="timer-start" onPress={start} className="rounded-md bg-white px-4 py-2">
-            <Text className="font-semibold text-slate-950">{timer.status === "paused" ? "Resume" : "Start"}</Text>
+          <Pressable testID="timer-start" onPress={start} className="border-2 border-[#d7ffe8] bg-[#d7ffe8] px-4 py-2">
+            <Text className="font-mono font-semibold text-slate-950">{timer.status === "paused" ? "Resume" : "Start"}</Text>
           </Pressable>
         )}
-        <Pressable testID="timer-reset" onPress={reset} className="rounded-md border border-white/30 px-4 py-2">
-          <Text className="text-white">Reset</Text>
+        <Pressable testID="timer-reset" onPress={reset} className="border-2 border-white/40 px-4 py-2">
+          <Text className="font-mono text-white">Reset</Text>
         </Pressable>
-        <Pressable testID="timer-skip" onPress={skip} className="rounded-md border border-white/30 px-4 py-2">
-          <Text className="text-white">Skip</Text>
+        <Pressable testID="timer-skip" onPress={skip} className="border-2 border-white/40 px-4 py-2">
+          <Text className="font-mono text-white">Skip</Text>
         </Pressable>
       </View>
     </HudPanel>

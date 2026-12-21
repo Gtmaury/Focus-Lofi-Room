@@ -7,6 +7,7 @@ export interface SceneAsset {
   tier: AccessTier;
   assetType: "animated-image" | "static-image" | "procedural";
   source: number | string; // local require() asset or bundled URI
+  webAsset?: string; // static web URL served from public/, e.g. /scenes/id.webp
   accentColor: string; // hex accent for subtle HUD tint
 }
 

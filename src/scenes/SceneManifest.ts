@@ -2,8 +2,8 @@ import type { SceneAsset } from "@/domain/types";
 
 /**
  * Declarative scene registry.
- * To add a scene: drop a file in assets/scenes/ and append one entry here.
- * UI reads this list directly — no picker component edits required.
+ * To add a scene: drop a file in assets/scenes/, copy it to public/scenes/,
+ * and append one entry here. UI reads this list directly — no picker edits.
  */
 export const SceneManifest: SceneAsset[] = [
   {
@@ -12,8 +12,9 @@ export const SceneManifest: SceneAsset[] = [
     tagline: "Rain on the glass, lamp light, and a quiet monitor.",
     tier: "free",
     assetType: "static-image",
-    source: require("../../assets/scenes/rainy-night-desk.png"),
-    accentColor: "#7AA2D6",
+    source: require("../../assets/scenes/rainy-night-desk.webp"),
+    webAsset: "/scenes/rainy-night-desk.webp",
+    accentColor: "#F0C36A",
   },
   {
     id: "cozy-fireplace-study",
@@ -21,8 +22,9 @@ export const SceneManifest: SceneAsset[] = [
     tagline: "Brick glow, stacked books, and a slow evening.",
     tier: "free",
     assetType: "static-image",
-    source: require("../../assets/scenes/cozy-fireplace-study.png"),
-    accentColor: "#E8A15A",
+    source: require("../../assets/scenes/cozy-fireplace-study.webp"),
+    webAsset: "/scenes/cozy-fireplace-study.webp",
+    accentColor: "#F0A35A",
   },
   {
     id: "late-night-city-window",
@@ -30,8 +32,9 @@ export const SceneManifest: SceneAsset[] = [
     tagline: "Skyline lights and a laptop still open.",
     tier: "free",
     assetType: "static-image",
-    source: require("../../assets/scenes/late-night-city-window.png"),
-    accentColor: "#F4D27A",
+    source: require("../../assets/scenes/late-night-city-window.webp"),
+    webAsset: "/scenes/late-night-city-window.webp",
+    accentColor: "#7EE0C8",
   },
   {
     id: "starlit-rooftop",
@@ -39,7 +42,8 @@ export const SceneManifest: SceneAsset[] = [
     tagline: "A future Pro scene reserved for later unlocks.",
     tier: "pro",
     assetType: "static-image",
-    source: require("../../assets/scenes/starlit-rooftop.png"),
+    source: require("../../assets/scenes/starlit-rooftop.webp"),
+    webAsset: "/scenes/starlit-rooftop.webp",
     accentColor: "#C9B6FF",
   },
 ];

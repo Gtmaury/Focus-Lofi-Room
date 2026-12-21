@@ -12,6 +12,9 @@ const MIME = {
   ".js": "application/javascript",
   ".css": "text/css",
   ".png": "image/png",
+  ".webp": "image/webp",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
   ".ico": "image/x-icon",
   ".json": "application/json",
   ".mp3": "audio/mpeg",
@@ -73,8 +76,38 @@ async function runViewport(browser, viewport, label) {
 
   for (const id of ["rainy-night-desk", "cozy-fireplace-study", "late-night-city-window"]) {
     await page.getByTestId(`scene-${id}`).click();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(250);
+    const wallpaper = page.getByTestId(`scene-wallpaper-${id}`);
+    await wallpaper.waitFor({ timeout: 8000 });
+    const loaded = await wallpaper.evaluate((img) => img.complete && img.naturalWidth > 0);
+    if (!loaded) throw new Error(`${label}: wallpaper ${id} failed to load`);
   }
+
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_lofi_crt.png` });
+  await page.getByTestId("display-mode-toggle").click();
+  await page.waitForTimeout(200);
+  const terminalLabel = await page.getByTestId("display-mode-toggle").innerText();
+  if (!terminalLabel.includes("CRT Terminal")) {
+    throw new Error(`${label}: expected CRT Terminal mode, got ${terminalLabel}`);
+  }
+  if (await page.locator("[data-testid^='scene-wallpaper-']").count()) {
+    throw new Error(`${label}: wallpaper still visible in CRT Terminal mode`);
+  }
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_crt_terminal.png` });
+  await page.getByTestId("scanlines-toggle").click();
+  if (await page.getByTestId("crt-scanlines").count()) {
+    throw new Error(`${label}: scanlines stayed on after toggle`);
+  }
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForSelector("[data-testid='focus-room']");
+  const persistedMode = await page.getByTestId("display-mode-toggle").innerText();
+  const persistedScan = await page.getByTestId("scanlines-toggle").innerText();
+  if (!persistedMode.includes("CRT Terminal") || !persistedScan.includes("Off")) {
+    throw new Error(`${label}: display prefs did not persist: ${persistedMode} / ${persistedScan}`);
+  }
+  await page.getByTestId("display-mode-toggle").click();
+  await page.getByTestId("scanlines-toggle").click();
+  await page.waitForSelector("[data-testid='crt-scanlines']");
   await page.getByTestId("scene-starlit-rooftop").click();
   await page.waitForSelector("[data-testid='locked-scene-message']");
 
