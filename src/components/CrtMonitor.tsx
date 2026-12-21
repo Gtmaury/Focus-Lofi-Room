@@ -1,38 +1,21 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Platform, StyleSheet, View } from "react-native";
+import { type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
+
+import { COZY_THEME } from "@/theme/tokens";
 
 export function CrtMonitor({
   children,
-  accentColor,
   scanlines,
-  timerRunning,
   compact,
 }: {
   children: ReactNode;
-  accentColor: string;
+  accentColor?: string;
   scanlines: boolean;
-  timerRunning: boolean;
+  timerRunning?: boolean;
   compact: boolean;
 }) {
-  const pulse = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (!timerRunning) {
-      pulse.setValue(1);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.35, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse, timerRunning]);
-
-  const bezel = compact ? 8 : 22;
-  const radius = compact ? 14 : 28;
+  const bezel = compact ? 8 : 20;
+  const radius = compact ? 12 : 20;
 
   return (
     <View
@@ -41,30 +24,16 @@ export function CrtMonitor({
         styles.shell,
         {
           padding: bezel,
-          borderRadius: compact ? 16 : 32,
+          borderRadius: compact ? 12 : 18,
         },
       ]}
     >
-      <View style={styles.ledRow}>
-        <Animated.View
-          testID="crt-power-led"
-          style={[
-            styles.led,
-            {
-              backgroundColor: timerRunning ? "#7CFF6B" : "#C9A227",
-              opacity: pulse,
-              shadowColor: timerRunning ? "#7CFF6B" : "#C9A227",
-            },
-          ]}
-        />
-      </View>
       <View
         testID="crt-screen"
         style={[
           styles.screen,
           {
             borderRadius: radius,
-            borderColor: `${accentColor}55`,
           },
         ]}
       >
@@ -86,7 +55,7 @@ function Scanlines() {
           styles.scanlines,
           {
             backgroundImage:
-              "repeating-linear-gradient(to bottom, rgba(0,0,0,0.16) 0px, rgba(0,0,0,0.16) 1px, transparent 1px, transparent 3px)",
+              "repeating-linear-gradient(to bottom, rgba(27,19,14,0.14) 0px, rgba(27,19,14,0.14) 1px, transparent 1px, transparent 3px)",
           } as object,
         ]}
       />
@@ -104,7 +73,7 @@ function Scanlines() {
             right: 0,
             top: index * 4,
             height: 1,
-            backgroundColor: "rgba(0,0,0,0.18)",
+            backgroundColor: "rgba(27,19,14,0.16)",
           }}
         />
       ))}
@@ -115,39 +84,27 @@ function Scanlines() {
 const styles = StyleSheet.create({
   shell: {
     flex: 1,
-    backgroundColor: "#1a1c22",
-    borderWidth: 2,
-    borderColor: "#2c3038",
+    backgroundColor: COZY_THEME.color.walnutLight,
+    borderWidth: 1,
+    borderColor: COZY_THEME.color.walnutDark,
     shadowColor: "#000",
-    shadowOpacity: 0.45,
-    shadowRadius: 18,
-  },
-  ledRow: {
-    position: "absolute",
-    right: 14,
-    bottom: 8,
-    zIndex: 4,
-  },
-  led: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    shadowOpacity: 0.9,
-    shadowRadius: 6,
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
   },
   screen: {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: "#06110c",
-    borderWidth: 2,
+    backgroundColor: COZY_THEME.color.espresso,
+    borderWidth: 1,
+    borderColor: COZY_THEME.color.bronzeBorder,
   },
   vignette: {
     ...StyleSheet.absoluteFill,
-    borderWidth: 18,
-    borderColor: "rgba(0,0,0,0.28)",
+    borderWidth: 14,
+    borderColor: "rgba(27, 19, 14, 0.22)",
   },
   scanlines: {
     ...StyleSheet.absoluteFill,
-    opacity: 0.55,
+    opacity: 0.5,
   },
 });

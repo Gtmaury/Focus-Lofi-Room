@@ -4,9 +4,10 @@ import * as Clipboard from "expo-clipboard";
 
 import { shouldShowTipButton, visibleTipOptions } from "@/domain/tips";
 import { useFocusRoom } from "@/providers/FocusRoomProvider";
+import { COZY_THEME } from "@/theme/tokens";
 
 export function TipJar() {
-  const { tipConfig, scene } = useFocusRoom();
+  const { tipConfig } = useFocusRoom();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const options = visibleTipOptions(tipConfig);
@@ -18,36 +19,59 @@ export function TipJar() {
       <Pressable
         testID="tip-button"
         onPress={() => setOpen(true)}
-        className="rounded-md border border-white/25 px-3 py-1"
+        className="px-3 py-1"
+        style={{
+          borderRadius: COZY_THEME.radius.control,
+          borderWidth: 1,
+          borderColor: COZY_THEME.color.bronzeBorder,
+          backgroundColor: COZY_THEME.color.bronzeTint,
+        }}
       >
-        <Text className="text-xs text-white">Support this free tool</Text>
+        <Text className="font-mono text-xs" style={{ color: COZY_THEME.color.parchment }}>
+          Support this free tool
+        </Text>
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View className="flex-1 items-center justify-center bg-black/60 px-4">
+        <View className="flex-1 items-center justify-center px-4" style={{ backgroundColor: "rgba(27, 19, 14, 0.72)" }}>
           <View
             testID="tip-modal"
-            className="w-full max-w-[360px] rounded-xl border px-4 py-4"
-            style={{ backgroundColor: "#101424", borderColor: `${scene.accentColor}88` }}
+            className="w-full max-w-[360px] px-4 py-4"
+            style={{
+              backgroundColor: COZY_THEME.color.walnutDark,
+              borderRadius: COZY_THEME.radius.control,
+              borderWidth: 1,
+              borderColor: COZY_THEME.color.bronzeBorderStrong,
+            }}
           >
-            <Text className="text-lg font-semibold text-white">Support this free tool</Text>
-            <Text className="mt-1 text-xs text-slate-300">Optional tips keep the room free and offline-friendly.</Text>
+            <Text className="font-mono text-lg" style={{ color: COZY_THEME.color.parchment }}>
+              Support this free tool
+            </Text>
+            <Text className="mt-1 font-mono text-xs" style={{ color: COZY_THEME.color.sand }}>
+              Optional tips keep the room free and offline-friendly.
+            </Text>
             <View className="mt-4 gap-2">
               {options.includes("kofi") && tipConfig.kofiUrl ? (
                 <Pressable
                   testID="tip-kofi"
                   onPress={() => Linking.openURL(tipConfig.kofiUrl!)}
-                  className="rounded-md bg-white px-3 py-2"
+                  className="px-3 py-2"
+                  style={{ backgroundColor: COZY_THEME.color.amber, borderRadius: COZY_THEME.radius.control }}
                 >
-                  <Text className="text-center font-semibold text-slate-950">Ko-fi</Text>
+                  <Text className="text-center font-mono font-bold" style={{ color: COZY_THEME.color.espresso }}>
+                    Ko-fi
+                  </Text>
                 </Pressable>
               ) : null}
               {options.includes("bmc") && tipConfig.bmcUrl ? (
                 <Pressable
                   testID="tip-bmc"
                   onPress={() => Linking.openURL(tipConfig.bmcUrl!)}
-                  className="rounded-md bg-white px-3 py-2"
+                  className="px-3 py-2"
+                  style={{ backgroundColor: COZY_THEME.color.amber, borderRadius: COZY_THEME.radius.control }}
                 >
-                  <Text className="text-center font-semibold text-slate-950">Buy Me a Coffee</Text>
+                  <Text className="text-center font-mono font-bold" style={{ color: COZY_THEME.color.espresso }}>
+                    Buy Me a Coffee
+                  </Text>
                 </Pressable>
               ) : null}
               {options.includes("sol") && tipConfig.solAddress ? (
@@ -57,15 +81,26 @@ export function TipJar() {
                     await Clipboard.setStringAsync(tipConfig.solAddress!);
                     setCopied(true);
                   }}
-                  className="rounded-md border border-white/25 px-3 py-2"
+                  className="px-3 py-2"
+                  style={{
+                    borderRadius: COZY_THEME.radius.control,
+                    borderWidth: 1,
+                    borderColor: COZY_THEME.color.bronzeBorder,
+                  }}
                 >
-                  <Text className="text-center text-white">{copied ? "Copied USDT-SOL address" : "Copy USDT-SOL address"}</Text>
-                  <Text className="mt-1 text-center text-[10px] text-slate-400">{tipConfig.solAddress}</Text>
+                  <Text className="text-center font-mono" style={{ color: COZY_THEME.color.parchment }}>
+                    {copied ? "Copied USDT-SOL address" : "Copy USDT-SOL address"}
+                  </Text>
+                  <Text className="mt-1 text-center font-mono text-[10px]" style={{ color: COZY_THEME.color.sand }}>
+                    {tipConfig.solAddress}
+                  </Text>
                 </Pressable>
               ) : null}
             </View>
             <Pressable testID="tip-close" onPress={() => setOpen(false)} className="mt-4">
-              <Text className="text-center text-xs text-slate-300">Close</Text>
+              <Text className="text-center font-mono text-xs" style={{ color: COZY_THEME.color.sand }}>
+                Close
+              </Text>
             </Pressable>
           </View>
         </View>

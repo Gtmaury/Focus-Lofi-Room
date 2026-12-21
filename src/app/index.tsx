@@ -7,10 +7,12 @@ import { DisplayToggles } from "@/components/DisplayToggles";
 import { MixerPanel } from "@/components/MixerPanel";
 import { PixelBackdrop } from "@/components/PixelBackdrop";
 import { ScenePicker } from "@/components/ScenePicker";
+import { StatusLed } from "@/components/StatusLed";
 import { TaskPanel } from "@/components/TaskPanel";
 import { TimerPanel } from "@/components/TimerPanel";
 import { TipJar } from "@/components/TipJar";
 import { useFocusRoom } from "@/providers/FocusRoomProvider";
+import { COZY_THEME } from "@/theme/tokens";
 
 export default function FocusRoomScreen() {
   const { scene, display, timer } = useFocusRoom();
@@ -24,32 +26,35 @@ export default function FocusRoomScreen() {
   }, [width]);
 
   return (
-    <View className="flex-1 bg-[#0b0d12]" testID="focus-room">
-      <SafeAreaView className="flex-1" style={{ padding: compact ? 6 : 16 }}>
-        <CrtMonitor
-          accentColor={scene.accentColor}
-          scanlines={display.scanlines}
-          timerRunning={timer.status === "running"}
-          compact={compact}
-        >
+    <View className="flex-1" style={{ backgroundColor: COZY_THEME.color.espresso }} testID="focus-room">
+      <SafeAreaView className="flex-1" style={{ padding: compact ? 6 : 12 }}>
+        <CrtMonitor scanlines={display.scanlines} compact={compact}>
           <PixelBackdrop scene={scene} visible={display.mode === "lofi-crt"} />
           <ScrollView
             className="flex-1"
-            contentContainerStyle={{ padding: compact ? 10 : 16, paddingBottom: 28, maxWidth: "100%" }}
+            contentContainerStyle={{ padding: compact ? 10 : 14, paddingBottom: 20, maxWidth: "100%" }}
             keyboardShouldPersistTaps="handled"
           >
-            <View className="mb-3 flex-row items-start justify-between gap-2">
-              <View className="flex-1">
-                <Text className="font-mono text-base text-[#d7ffe8]">FOCUS LOFI OS</Text>
-                <Text testID="active-scene-name" className="font-mono text-xs" style={{ color: scene.accentColor }}>
+            <View className={`mb-3 gap-2 ${wide ? "flex-row items-center justify-between" : ""}`}>
+              <View className={wide ? "min-w-[180px]" : ""}>
+                <Text className="font-mono text-base font-bold uppercase" style={{ color: COZY_THEME.color.parchment }}>
+                  Focus Lofi OS
+                </Text>
+                <Text
+                  testID="active-scene-name"
+                  className="font-mono text-xs uppercase"
+                  style={{ color: COZY_THEME.color.sand }}
+                >
                   {scene.name}
                 </Text>
               </View>
-              <TipJar />
-            </View>
-
-            <View className="mb-3">
-              <DisplayToggles />
+              <View className={`flex-row flex-wrap items-center gap-2 ${wide ? "flex-1 justify-center" : ""}`}>
+                <DisplayToggles />
+                <TipJar />
+              </View>
+              <View className={wide ? "min-w-[150px] items-end" : "mt-1"}>
+                <StatusLed running={timer.status === "running"} />
+              </View>
             </View>
 
             <View className={`gap-3 ${wide ? "flex-row items-start" : ""}`}>

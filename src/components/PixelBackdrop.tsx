@@ -1,6 +1,7 @@
 import { Image, Platform, StyleSheet, View } from "react-native";
 
 import type { SceneAsset } from "@/domain/types";
+import { COZY_THEME } from "@/theme/tokens";
 
 export function PixelBackdrop({
   scene,
@@ -50,9 +51,9 @@ const styles = StyleSheet.create({
   },
   scrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(4, 8, 14, 0.42)",
+    backgroundColor: COZY_THEME.surface.backdropScrim,
   },
   terminal: {
-    backgroundColor: "#06110c",
+    backgroundColor: COZY_THEME.color.espresso,
   },
 });

@@ -2,13 +2,18 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { isSceneLocked } from "@/domain/entitlements";
 import { useFocusRoom } from "@/providers/FocusRoomProvider";
+import { COZY_THEME } from "@/theme/tokens";
 
 export function ScenePicker() {
   const { scenes, scene, selectScene, entitlements, lockedSceneMessage } = useFocusRoom();
 
   return (
     <View className="w-full">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 2, flexGrow: 1 }}
+      >
         {scenes.map((item) => {
           const locked = isSceneLocked(entitlements, item);
           const active = item.id === scene.id;
@@ -17,24 +22,52 @@ export function ScenePicker() {
               key={item.id}
               testID={`scene-${item.id}`}
               onPress={() => selectScene(item.id)}
-              className="border-2 px-3 py-2"
+              className="min-w-[150px] flex-1 px-3 py-2"
               style={{
-                borderColor: active ? item.accentColor : "rgba(255,255,255,0.2)",
-                backgroundColor: active ? `${item.accentColor}33` : "rgba(10,12,24,0.72)",
-                opacity: locked ? 0.7 : 1,
+                borderRadius: COZY_THEME.radius.control,
+                borderWidth: 1,
+                borderColor: active ? COZY_THEME.color.amber : COZY_THEME.color.bronzeBorder,
+                backgroundColor: COZY_THEME.surface.sceneCardBg,
+                opacity: locked ? 0.72 : 1,
+                shadowColor: active ? COZY_THEME.color.amber : "transparent",
+                shadowOpacity: active ? 0.45 : 0,
+                shadowRadius: active ? 10 : 0,
               }}
             >
-              <Text className="font-mono text-xs text-white">
-                {item.name}
-                {locked ? " · Pro" : ""}
+              <View className="flex-row items-center gap-1">
+                {active ? (
+                  <View
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: 6,
+                      backgroundColor: COZY_THEME.color.amber,
+                    }}
+                  />
+                ) : null}
+                <Text className="font-mono text-xs" style={{ color: COZY_THEME.color.parchment }}>
+                  {item.name}
+                  {locked ? " · Pro" : ""}
+                </Text>
+                {locked ? (
+                  <Text className="font-mono text-[10px]" style={{ color: COZY_THEME.color.sand }}>
+                    🔒
+                  </Text>
+                ) : null}
+              </View>
+              <Text className="max-w-[180px] font-mono text-[10px]" style={{ color: COZY_THEME.color.sand }}>
+                {item.tagline}
               </Text>
-              <Text className="max-w-[160px] text-[10px] text-slate-300">{item.tagline}</Text>
             </Pressable>
           );
         })}
       </ScrollView>
       {lockedSceneMessage ? (
-        <Text testID="locked-scene-message" className="mt-2 text-center text-xs text-amber-200">
+        <Text
+          testID="locked-scene-message"
+          className="mt-2 text-center font-mono text-xs"
+          style={{ color: COZY_THEME.color.amber }}
+        >
           {lockedSceneMessage}
         </Text>
       ) : null}

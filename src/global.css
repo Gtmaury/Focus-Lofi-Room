@@ -2,14 +2,95 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --cozy-espresso: #1b130e;
+  --cozy-walnut-dark: #241913;
+  --cozy-walnut-light: #3d2b21;
+  --cozy-parchment: #f4e7d3;
+  --cozy-sand: #bfa88f;
+  --cozy-amber: #e8a84e;
+  --cozy-amber-hover: #f2ba68;
+  --cozy-terracotta: #d97757;
+  --cozy-bronze-border: rgba(216, 168, 108, 0.32);
+  --cozy-bronze-border-strong: rgba(216, 168, 108, 0.55);
+  --cozy-panel: rgba(27, 19, 14, 0.65);
+  --cozy-timer: rgba(27, 19, 14, 0.45);
+  --cozy-scrim: rgba(18, 12, 8, 0.28);
+}
+
 html,
 body,
 #root {
   height: 100%;
   overflow-x: hidden;
-  background: #070914;
+  background: #1b130e;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 168, 108, 0.38) rgba(27, 19, 14, 0.35);
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: rgba(27, 19, 14, 0.35);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(216, 168, 108, 0.38);
+  border-radius: 8px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 168, 78, 0.65);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 img[data-testid^="scene-wallpaper-"] {
   image-rendering: auto;
+}
+
+input[type="range"].cozy-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border-radius: 8px;
+  background: rgba(191, 168, 143, 0.28);
+  outline: none;
+}
+
+input[type="range"].cozy-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 12px;
+  border-radius: 4px;
+  background: #e8a84e;
+  border: 1px solid #3d2b21;
+  cursor: pointer;
+}
+
+input[type="range"].cozy-slider::-moz-range-thumb {
+  width: 16px;
+  height: 12px;
+  border-radius: 4px;
+  background: #e8a84e;
+  border: 1px solid #3d2b21;
+  cursor: pointer;
+}
+
+input[type="range"].cozy-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 8px;
+  background: rgba(191, 168, 143, 0.28);
 }

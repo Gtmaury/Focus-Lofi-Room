@@ -31,8 +31,14 @@ export default function Root({ children }: PropsWithChildren) {
         <style
           dangerouslySetInnerHTML={{
             __html: `
-              html, body, #root { height: 100%; overflow-x: hidden; background: #070914; }
+              html, body, #root { height: 100%; overflow-x: hidden; background: #1B130E; }
               img[data-testid^="scene-wallpaper-"] { image-rendering: auto; }
+              * { scrollbar-width: thin; scrollbar-color: rgba(216, 168, 108, 0.38) rgba(27, 19, 14, 0.35); }
+              *::-webkit-scrollbar { width: 8px; height: 8px; }
+              *::-webkit-scrollbar-track { background: rgba(27, 19, 14, 0.35); }
+              *::-webkit-scrollbar-thumb { background: rgba(216, 168, 108, 0.38); border-radius: 8px; }
+              *::-webkit-scrollbar-thumb:hover { background: rgba(232, 168, 78, 0.65); }
+              *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
             `,
           }}
         />

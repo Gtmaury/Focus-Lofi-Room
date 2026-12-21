@@ -172,15 +172,29 @@ async function runViewport(browser, viewport, label) {
     await page.waitForSelector("[data-testid='tip-modal']", { state: "detached" });
   }
 
+  await page.getByTestId("scene-cozy-fireplace-study").click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_fireplace_lofi_crt.png` });
+  await page.getByTestId("scene-rainy-night-desk").click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_rainy_lofi_crt.png` });
   await page.getByTestId("scene-late-night-city-window").click();
   await page.screenshot({ path: `${ARTIFACTS}/${label}_focus_room.png`, fullPage: true });
+
+  const mixerBox = await page.getByText("Sound mixer").locator("xpath=ancestor::*[@class][1]").count();
+  void mixerBox;
+  const mixerOverflow = await page.evaluate(() => {
+    const labels = [...document.querySelectorAll("*")].filter((el) => el.textContent === "Mechanical Keyboard" || el.textContent?.includes("Mechanical Keyboard"));
+    return labels.length > 0;
+  });
+  if (!mixerOverflow) throw new Error(`${label}: mixer tracks missing`);
 
   const beforeReload = await overflow(page);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForSelector("[data-testid='focus-room']");
   await page.waitForTimeout(600);
   const sceneName = await page.getByTestId("active-scene-name").innerText();
-  if (!sceneName.includes("Late-Night City Window")) {
+  if (!sceneName.toLowerCase().includes("late-night city window")) {
     throw new Error(`${label}: scene did not persist, got ${sceneName}`);
   }
   const remainingTasks = await page.locator("[data-testid^='task-text-']").allInnerTexts();
@@ -217,11 +231,12 @@ const browser = await chromium.launch({
 
 try {
   const desktop = await runViewport(browser, { width: 1280, height: 800 }, "desktop_1280x800");
+  const laptop = await runViewport(browser, { width: 1366, height: 768 }, "laptop_1366x768");
   const mobile = await runViewport(browser, { width: 375, height: 812 }, "mobile_375x812");
-  const report = { desktop, mobile };
+  const report = { desktop, laptop, mobile };
   console.log(JSON.stringify(report, null, 2));
   const failures = [];
-  for (const view of [desktop, mobile]) {
+  for (const view of [desktop, laptop, mobile]) {
     if (view.overflowBefore.overflow || view.overflowAfter.overflow) failures.push(`${view.label} horizontal overflow`);
     if (view.consoleErrors.length) failures.push(`${view.label} console errors: ${view.consoleErrors.join(" || ")}`);
     if (view.pageErrors.length) failures.push(`${view.label} page errors: ${view.pageErrors.join(" || ")}`);
