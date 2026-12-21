@@ -97,13 +97,23 @@ export default function FocusRoomScreen() {
           gap: 8,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 1 }}>
-          <Text numberOfLines={1} style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", letterSpacing: 1, fontSize: 14 }}>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
+          <Text
+            testID="wordmark"
+            numberOfLines={1}
+            style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", letterSpacing: 1, fontSize: 14, flexShrink: 0 }}
+          >
             {room.t("wordmark")}
           </Text>
-          <Text testID="active-scene-name" numberOfLines={1} style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 12 }}>
-            {sceneLabel(room.locale, room.scene.id)}
-          </Text>
+          {mobile ? (
+            <Text testID="active-scene-name" style={{ width: 0, height: 0, opacity: 0 }}>
+              {sceneLabel(room.locale, room.scene.id)}
+            </Text>
+          ) : (
+            <Text testID="active-scene-name" numberOfLines={1} style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 12 }}>
+              {sceneLabel(room.locale, room.scene.id)}
+            </Text>
+          )}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
           <View style={[glass, { flexDirection: "row", borderRadius: 999, overflow: "hidden" }]}>
@@ -134,14 +144,16 @@ export default function FocusRoomScreen() {
           </View>
           <Pill
             testID="crt-toggle"
-            label={room.t("crt")}
+            label={mobile ? "▣" : room.t("crt")}
+            accessibilityLabel={room.t("crt")}
             active={room.display.crt}
             onPress={room.toggleCrtPref}
-            icon="▣"
+            icon={mobile ? undefined : "▣"}
           />
           <Pill
             testID="scanlines-toggle"
-            label={room.t("scanlines")}
+            label={mobile ? "≡" : room.t("scanlines")}
+            accessibilityLabel={room.t("scanlines")}
             active={room.display.scanlines}
             onPress={room.toggleScanlinesPref}
             icon={mobile ? undefined : "≡"}
@@ -228,14 +240,17 @@ export default function FocusRoomScreen() {
                   testID={`preset-${preset.replace("/", "-")}`}
                   onPress={() => room.setPreset(preset)}
                   style={{
-                    flex: 1,
-                    minWidth: 64,
+                    flexGrow: preset === "custom" ? 1 : 0,
+                    flexShrink: 0,
                     paddingVertical: 6,
+                    paddingHorizontal: preset === "custom" ? 6 : 8,
                     borderRadius: 8,
                     backgroundColor: room.timer.preset === preset ? "rgba(242,176,94,0.18)" : "transparent",
                   }}
                 >
                   <Text
+                    numberOfLines={1}
+                    className="preset-label"
                     style={{
                       textAlign: "center",
                       color: room.timer.preset === preset ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted,
@@ -361,9 +376,7 @@ export default function FocusRoomScreen() {
         />
         <View style={{ width: 1, height: 18, backgroundColor: COZY_DOCK_THEME.borderBronze }} />
         <Pressable testID="master-mute" accessibilityLabel={room.mixer.masterMuted ? room.t("unmute") : room.t("masterMute")} onPress={room.toggleMute}>
-          <Text style={{ color: room.mixer.masterMuted ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary, fontSize: 16 }}>
-            {room.mixer.masterMuted ? "🔇" : "🔊"}
-          </Text>
+          <SpeakerIcon muted={room.mixer.masterMuted} />
         </Pressable>
       </View>
 
@@ -601,22 +614,55 @@ export default function FocusRoomScreen() {
   );
 }
 
+function SpeakerIcon({ muted }: { muted: boolean }) {
+  const color = muted ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary;
+  if (Platform.OS === "web") {
+    return (
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" data-testid="mute-icon">
+        <path
+          d="M4 9v6h4l5 4V5L8 9H4z"
+          fill={color}
+        />
+        {muted ? (
+          <path d="M16 9l5 6M21 9l-5 6" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+        ) : (
+          <path d="M16 8.5c1.4 1.2 1.4 5.8 0 7" stroke={color} strokeWidth="1.8" fill="none" strokeLinecap="round" />
+        )}
+      </svg>
+    );
+  }
+  return (
+    <View
+      testID="mute-icon"
+      style={{
+        width: 16,
+        height: 12,
+        borderRadius: 2,
+        backgroundColor: color,
+      }}
+    />
+  );
+}
+
 function Pill({
   testID,
   label,
   active,
   onPress,
   icon,
+  accessibilityLabel,
 }: {
   testID: string;
   label: string;
   active: boolean;
   onPress: () => void;
   icon?: string;
+  accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       testID={testID}
+      accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       style={{
         minWidth: 44,

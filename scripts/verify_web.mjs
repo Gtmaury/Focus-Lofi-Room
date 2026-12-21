@@ -49,6 +49,21 @@ function shift(a, b) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 }
 
+async function assertPresetButtons(page, label, locale) {
+  for (const id of ["preset-25-5", "preset-50-10", "preset-custom"]) {
+    const metrics = await page.getByTestId(id).evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { height: rect.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, text: el.textContent };
+    });
+    if (metrics.height > 34) {
+      throw new Error(`${label} ${locale}: ${id} wrapped (height ${metrics.height}, text ${metrics.text})`);
+    }
+    if (metrics.scrollWidth > metrics.clientWidth + 1) {
+      throw new Error(`${label} ${locale}: ${id} clipped (scroll ${metrics.scrollWidth} > client ${metrics.clientWidth})`);
+    }
+  }
+}
+
 async function runViewport(browser, viewport, label) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const page = await context.newPage();
@@ -60,6 +75,11 @@ async function runViewport(browser, viewport, label) {
   await page.waitForSelector("[data-testid='focus-room']");
   await page.getByTestId("locale-en").click();
   await page.waitForTimeout(200);
+  await assertPresetButtons(page, label, "EN");
+  if (viewport.width < 768) {
+    const wordmark = await page.getByTestId("wordmark").innerText();
+    if (wordmark.trim() !== "FOCUS LOFI") throw new Error(`${label}: wordmark truncated to ${wordmark}`);
+  }
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   if (overflow) throw new Error(`${label}: horizontal overflow`);
@@ -169,9 +189,14 @@ async function runViewport(browser, viewport, label) {
   await page.getByTestId("popover-close").click();
 
   await page.getByTestId("locale-es").click();
+  await assertPresetButtons(page, label, "ES");
   const esText = await page.locator("body").innerText();
-  for (const word of ["Escenas", "Mezclador", "Tareas", "Apoyar", "Líneas"]) {
+  for (const word of ["Escenas", "Mezclador", "Tareas", "Apoyar"]) {
     if (!esText.includes(word)) throw new Error(`${label}: missing Spanish label ${word}`);
+  }
+  const scanlinesLabel = await page.getByTestId("scanlines-toggle").getAttribute("aria-label");
+  if (scanlinesLabel !== "Líneas" && !esText.includes("Líneas")) {
+    throw new Error(`${label}: missing Spanish scanlines label`);
   }
   await page.getByTestId("dock-mixer").click();
   const mixerEs = await page.getByTestId("popover-mixer").innerText();
