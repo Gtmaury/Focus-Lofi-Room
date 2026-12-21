@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyCustomDurations,
+  applyPreset,
+  createTimerState,
+  pauseTimer,
+  remainingMsAt,
+  resetTimer,
+  skipPhase,
+  startTimer,
+  tickTimer,
+} from "../src/domain/timer";
+
+describe("drift-free Pomodoro timer", () => {
+  it("uses wall-clock remaining time instead of tick counts", () => {
+    const startAt = 1_000_000;
+    const running = startTimer(createTimerState({ preset: "25/5" }), startAt);
+    expect(running.targetEndTimestamp).toBe(startAt + 25 * 60_000);
+
+    const later = remainingMsAt(running, startAt + 15_000);
+    expect(later).toBe(25 * 60_000 - 15_000);
+
+    const throttled = tickTimer(running, startAt + 15_400);
+    expect(throttled.state.remainingMs).toBe(25 * 60_000 - 15_400);
+    expect(Math.abs(throttled.state.remainingMs - (running.targetEndTimestamp! - (startAt + 15_400)))).toBeLessThanOrEqual(1000);
+  });
+
+  it("supports 25/5, 50/10, and custom 1/1 durations", () => {
+    expect(createTimerState({ preset: "25/5" }).focusMinutes).toBe(25);
+    expect(applyPreset(createTimerState(), "50/10").breakMinutes).toBe(10);
+    const custom = applyCustomDurations(createTimerState(), 1, 1);
+    expect(custom.preset).toBe("custom");
+    expect(custom.focusMinutes).toBe(1);
+    expect(custom.breakMinutes).toBe(1);
+    expect(custom.remainingMs).toBe(60_000);
+  });
+
+  it("starts, pauses, resumes, resets, and skips", () => {
+    const t0 = 5_000;
+    let state = startTimer(createTimerState(), t0);
+    expect(state.status).toBe("running");
+
+    state = pauseTimer(state, t0 + 4_000);
+    expect(state.status).toBe("paused");
+    expect(state.remainingMs).toBe(25 * 60_000 - 4_000);
+    expect(state.targetEndTimestamp).toBeNull();
+
+    state = startTimer(state, t0 + 10_000);
+    expect(state.targetEndTimestamp).toBe(t0 + 10_000 + (25 * 60_000 - 4_000));
+
+    state = resetTimer(state);
+    expect(state.status).toBe("idle");
+    expect(state.remainingMs).toBe(25 * 60_000);
+
+    state = skipPhase(state);
+    expect(state.phase).toBe("break");
+    expect(state.remainingMs).toBe(5 * 60_000);
+  });
+
+  it("increments completedFocusSessions and transitions to break at 00:00", () => {
+    const t0 = 10_000;
+    const running = startTimer(applyCustomDurations(createTimerState(), 1, 1), t0);
+    const done = tickTimer(running, t0 + 60_000);
+    expect(done.completed).toBe(true);
+    expect(done.completedPhase).toBe("focus");
+    expect(done.state.completedFocusSessions).toBe(1);
+    expect(done.state.phase).toBe("break");
+    expect(done.state.status).toBe("idle");
+    expect(done.state.remainingMs).toBe(60_000);
+  });
+});

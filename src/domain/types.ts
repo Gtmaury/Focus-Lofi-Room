@@ -1,0 +1,65 @@
+export type AccessTier = "free" | "pro";
+
+export interface SceneAsset {
+  id: string;
+  name: string;
+  tagline: string;
+  tier: AccessTier;
+  assetType: "animated-image" | "static-image" | "procedural";
+  source: number | string; // local require() asset or bundled URI
+  accentColor: string; // hex accent for subtle HUD tint
+}
+
+export type AudioTrackId = "lofi" | "rain" | "fireplace" | "keyboard";
+
+export interface AudioTrack {
+  id: AudioTrackId;
+  label: string;
+  source: number | string;
+  defaultVolume: number; // 0.0 - 1.0
+  loop: true;
+}
+
+export interface MixerState {
+  masterMuted: boolean;
+  tracks: Record<AudioTrackId, { enabled: boolean; volume: number }>;
+}
+
+export type TimerPhase = "focus" | "break";
+export type TimerPreset = "25/5" | "50/10" | "custom";
+export type TimerStatus = "idle" | "running" | "paused";
+
+export interface TimerState {
+  phase: TimerPhase;
+  preset: TimerPreset;
+  focusMinutes: number;
+  breakMinutes: number;
+  status: TimerStatus;
+  targetEndTimestamp: number | null; // epoch ms when running
+  remainingMs: number;
+  completedFocusSessions: number;
+}
+
+export interface DailyTask {
+  id: string;
+  text: string;
+  completed: boolean;
+  createdAt: number;
+}
+
+export type ProFeature = "pro_scenes" | "focus_stats" | "cloud_sync";
+
+export interface EntitlementState {
+  tier: AccessTier;
+  source: "local-default" | "play-billing";
+  canAccess: (feature: ProFeature) => boolean;
+}
+
+export interface TipConfig {
+  enabled: boolean; // driven by EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS
+  kofiUrl?: string;
+  bmcUrl?: string;
+  solAddress?: string;
+}
+
+export const AUDIO_TRACK_IDS: AudioTrackId[] = ["lofi", "rain", "fireplace", "keyboard"];
