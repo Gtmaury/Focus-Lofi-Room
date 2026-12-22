@@ -5,7 +5,6 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { CrtOverlay } from "@/components/CrtOverlay";
 import type { SceneAsset } from "@/domain/types";
 import { resolveScenePlayback, scenePoster } from "@/scenes/scenePlayback";
-import { COZY_DOCK_THEME } from "@/theme/tokens";
 
 function sceneSrc(scene: SceneAsset): string {
   return scene.webAsset ?? (typeof scene.source === "string" ? scene.source : `/scenes/${scene.id}.webp`);
@@ -29,13 +28,9 @@ function useOnline(): boolean {
 
 export function SceneStage({
   scene,
-  crt,
-  scanlines,
   reducedMotion,
 }: {
   scene: SceneAsset;
-  crt: boolean;
-  scanlines: boolean;
   reducedMotion: boolean;
 }) {
   const [current, setCurrent] = useState(scene);
@@ -64,8 +59,7 @@ export function SceneStage({
     <View style={StyleSheet.absoluteFill} pointerEvents="none" testID="scene-stage">
       {previous ? <SceneMedia scene={previous} opacity={fadeIn ? 0 : 1} reducedMotion={reducedMotion} online={online} /> : null}
       <SceneMedia scene={current} opacity={fadeIn ? 1 : 0} reducedMotion={reducedMotion} online={online} />
-      <View style={[StyleSheet.absoluteFill, styles.vignette]} />
-      <CrtOverlay crt={crt} scanlines={scanlines} reducedMotion={reducedMotion} />
+      <CrtOverlay reducedMotion={reducedMotion} />
     </View>
   );
 }
@@ -223,10 +217,4 @@ function NativeSceneVideo({
   );
 }
 
-const styles = StyleSheet.create({
-  vignette: {
-    backgroundColor: "transparent",
-    borderWidth: 48,
-    borderColor: COZY_DOCK_THEME.vignetteEdge,
-  },
-});
+const styles = StyleSheet.create({});

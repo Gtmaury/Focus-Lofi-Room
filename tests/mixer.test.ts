@@ -6,10 +6,11 @@ import { createMemoryStore } from "../src/storage/adapter";
 import { loadMixer, persistMixer } from "../src/storage/persist";
 
 const tracks: AudioTrack[] = [
-  { id: "lofi", label: "Lofi Loop", source: "lofi.mp3", defaultVolume: 0.55, loop: true },
-  { id: "rain", label: "Rain", source: "rain.mp3", defaultVolume: 0.45, loop: true },
+  { id: "lofi", label: "Music", source: "lofi.mp3", defaultVolume: 0.65, loop: true },
+  { id: "rain", label: "Rain", source: "rain.mp3", defaultVolume: 0.75, loop: true },
   { id: "fireplace", label: "Fireplace", source: "fireplace.mp3", defaultVolume: 0.4, loop: true },
-  { id: "keyboard", label: "Mechanical Keyboard", source: "keyboard.mp3", defaultVolume: 0.35, loop: true },
+  { id: "vinyl", label: "Vinyl Crackle", source: "vinyl.mp3", defaultVolume: 0.35, loop: true },
+  { id: "cafe", label: "Café", source: "cafe.mp3", defaultVolume: 0.15, loop: true },
 ];
 
 describe("ambient mixer persistence", () => {
@@ -29,6 +30,8 @@ describe("ambient mixer persistence", () => {
     expect(restored.tracks.rain.enabled).toBe(true);
     expect(restored.tracks.lofi.volume).toBe(0.8);
     expect(restored.tracks.rain.volume).toBe(0.25);
+    expect(restored.tracks.vinyl.volume).toBe(0.35);
+    expect(restored.tracks.cafe.volume).toBe(0.15);
     expect(restored.masterMuted).toBe(true);
 
     const unmuted = setMasterMuted(restored, false);

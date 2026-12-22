@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyCustomDurations,
+  applyMode,
   applyPreset,
   createTimerState,
   pauseTimer,
@@ -10,6 +11,7 @@ import {
   skipPhase,
   startTimer,
   tickTimer,
+  timerModeOf,
 } from "../src/domain/timer";
 
 describe("drift-free Pomodoro timer", () => {
@@ -58,8 +60,7 @@ describe("drift-free Pomodoro timer", () => {
     expect(state.remainingMs).toBe(5 * 60_000);
   });
 
-  it("increments completedFocusSessions and transitions to break at 00:00", () => {
-    const t0 = 10_000;
+  it("increments completedFocusSessions and transitions to break at 00:00", () => {    const t0 = 10_000;
     const running = startTimer(applyCustomDurations(createTimerState(), 1, 1), t0);
     const done = tickTimer(running, t0 + 60_000);
     expect(done.completed).toBe(true);
@@ -68,5 +69,24 @@ describe("drift-free Pomodoro timer", () => {
     expect(done.state.phase).toBe("break");
     expect(done.state.status).toBe("idle");
     expect(done.state.remainingMs).toBe(60_000);
+  });
+
+  it("maps the Focus, Short, and Long segments onto the timer presets", () => {
+    const focus = applyMode(createTimerState(), "focus");
+    expect(timerModeOf(focus)).toBe("focus");
+    expect(focus.focusMinutes).toBe(25);
+
+    const short = applyMode(focus, "short");
+    expect(timerModeOf(short)).toBe("focus");
+    expect(short.breakMinutes).toBe(5);
+
+    const long = applyMode(short, "long");
+    expect(timerModeOf(long)).toBe("long");
+    expect(long.focusMinutes).toBe(50);
+    expect(long.breakMinutes).toBe(10);
+
+    const custom = applyCustomDurations(long, 30, 7);
+    expect(timerModeOf(custom)).toBe("focus");
+    expect(applyMode(custom, "long").focusMinutes).toBe(50);
   });
 });

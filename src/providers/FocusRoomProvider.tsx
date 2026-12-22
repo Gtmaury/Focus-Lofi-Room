@@ -2,13 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { AudioTrackManifest } from "@/audio/AudioTrackManifest";
 import {
-  DEFAULT_DISPLAY_PREFS,
-  normalizeDisplayPrefs,
-  toggleCrt,
-  toggleScanlines,
-  type DisplayPrefs,
-} from "@/domain/display";
-import {
   detectDefaultLocale,
   normalizeLocale,
   translate,
@@ -20,6 +13,7 @@ import { createDefaultMixerState, normalizeMixerState, setMasterMuted, setTrackE
 import { addTask, clearCompleted, deleteTask, editTask, normalizeTasks, toggleTask } from "@/domain/tasks";
 import {
   applyCustomDurations,
+  applyMode,
   applyPreset,
   createTimerState,
   hydrateTimer,
@@ -29,8 +23,9 @@ import {
   skipPhase,
   startTimer,
   tickTimer,
+  timerModeOf,
 } from "@/domain/timer";
-import type { AudioTrackId, DailyTask, EntitlementState, MixerState, SceneAsset, TimerPreset, TimerState } from "@/domain/types";
+import type { AudioTrackId, DailyTask, EntitlementState, MixerState, SceneAsset, TimerMode, TimerPreset, TimerState } from "@/domain/types";
 import { useMixerEngine } from "@/hooks/useMixerEngine";
 import { useMusicPlayer } from "@/hooks/useMusicPlayer";
 import type { MusicPlayerState, Track } from "@/types/audio";
@@ -47,6 +42,8 @@ interface FocusRoomContextValue {
   scenes: SceneAsset[];
   selectScene: (id: string) => void;
   lockedSceneMessage: string | null;
+  mode: TimerMode;
+  setMode: (mode: TimerMode) => void;
   timer: TimerState;
   displayMs: number;
   start: () => void;
@@ -67,15 +64,14 @@ interface FocusRoomContextValue {
   clearCompletedTasks: () => void;
   entitlements: EntitlementState;
   tipConfig: ReturnType<typeof getTipConfig>;
-  display: DisplayPrefs;
-  toggleCrtPref: () => void;
-  toggleScanlinesPref: () => void;
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: (key: I18nKey) => string;
   music: MusicPlayerState;
   currentTrack: Track | null;
   trackCount: number;
+  trackList: Track[];
+  playTrack: (id: string) => void;
   toggleMusic: () => void;
   nextTrack: () => void;
   previousTrack: () => void;
@@ -94,7 +90,6 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(() => Date.now());
   const [mixer, setMixer] = useState<MixerState>(() => createDefaultMixerState(AudioTrackManifest));
   const [tasks, setTasks] = useState<DailyTask[]>([]);
-  const [display, setDisplay] = useState<DisplayPrefs>(DEFAULT_DISPLAY_PREFS);
   const [locale, setLocaleState] = useState<Locale>("en");
   const timerRef = useRef(timer);
   timerRef.current = timer;
@@ -105,12 +100,11 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
-      const [storedScene, storedMixer, storedTimer, storedTasks, storedDisplay, storedLocale] = await Promise.all([
+      const [storedScene, storedMixer, storedTimer, storedTasks, storedLocale] = await Promise.all([
         platformStore.getItem(STORAGE_KEYS.sceneId),
         readJson(platformStore, STORAGE_KEYS.mixer, null),
         readJson<TimerState | null>(platformStore, STORAGE_KEYS.timer, null),
         readJson(platformStore, STORAGE_KEYS.tasks, []),
-        readJson(platformStore, STORAGE_KEYS.display, null),
         platformStore.getItem(STORAGE_KEYS.locale),
       ]);
       if (cancelled) return;
@@ -121,7 +115,6 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
         setTimer(restored.state);
       }
       setTasks(normalizeTasks(storedTasks));
-      setDisplay(normalizeDisplayPrefs(storedDisplay));
       const fallback = detectDefaultLocale(typeof navigator !== "undefined" ? navigator.language : null);
       setLocaleState(normalizeLocale(storedLocale, fallback));
       setHydrated(true);
@@ -152,11 +145,6 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     if (!hydrated) return;
     void writeJson(platformStore, STORAGE_KEYS.tasks, tasks);
   }, [hydrated, tasks]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    void writeJson(platformStore, STORAGE_KEYS.display, display);
-  }, [hydrated, display]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -201,10 +189,23 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     selectScene,
     lockedSceneMessage,
     timer,
+    mode: timerModeOf(timer),
+    setMode: (mode) => setTimer((current) => applyMode(current, mode)),
     displayMs: remainingMsAt(timer, now),
-    start: () => setTimer((current) => startTimer(current, Date.now())),
-    pause: () => setTimer((current) => pauseTimer(current, Date.now())),
-    reset: () => setTimer((current) => resetTimer(current)),
+    start: () => {
+      const at = Date.now();
+      setNow(at);
+      setTimer((current) => startTimer(current, at));
+    },
+    pause: () => {
+      const at = Date.now();
+      setNow(at);
+      setTimer((current) => pauseTimer(current, at));
+    },
+    reset: () => {
+      setNow(Date.now());
+      setTimer((current) => resetTimer(current));
+    },
     skip: () => setTimer((current) => skipPhase(current)),
     setPreset: (preset) => setTimer((current) => applyPreset(current, preset)),
     setCustomDurations: (focusMinutes, breakMinutes) =>
@@ -221,15 +222,14 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     clearCompletedTasks: () => setTasks((current) => clearCompleted(current)),
     entitlements,
     tipConfig,
-    display,
-    toggleCrtPref: () => setDisplay((current) => toggleCrt(current)),
-    toggleScanlinesPref: () => setDisplay((current) => toggleScanlines(current)),
     locale,
     setLocale: setLocaleState,
     t: (key) => translate(locale, key),
     music: musicPlayer.music,
     currentTrack: musicPlayer.currentTrack,
     trackCount: musicPlayer.trackCount,
+    trackList: musicPlayer.tracks,
+    playTrack: musicPlayer.playTrack,
     toggleMusic: musicPlayer.togglePlay,
     nextTrack: musicPlayer.next,
     previousTrack: musicPlayer.previous,

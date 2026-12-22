@@ -7,16 +7,16 @@ import type { AudioTrack } from "@/domain/types";
 export const AudioTrackManifest: AudioTrack[] = [
   {
     id: "lofi",
-    label: "Lofi Loop",
+    label: "Music",
     source: require("../../assets/audio/lofi.mp3"),
-    defaultVolume: 0.55,
+    defaultVolume: 0.65,
     loop: true,
   },
   {
     id: "rain",
     label: "Rain",
     source: require("../../assets/audio/rain.mp3"),
-    defaultVolume: 0.45,
+    defaultVolume: 0.75,
     loop: true,
   },
   {
@@ -27,10 +27,17 @@ export const AudioTrackManifest: AudioTrack[] = [
     loop: true,
   },
   {
-    id: "keyboard",
-    label: "Mechanical Keyboard",
-    source: require("../../assets/audio/keyboard.mp3"),
+    id: "vinyl",
+    label: "Vinyl Crackle",
+    source: require("../../assets/audio/vinyl.mp3"),
     defaultVolume: 0.35,
+    loop: true,
+  },
+  {
+    id: "cafe",
+    label: "Café",
+    source: require("../../assets/audio/cafe.mp3"),
+    defaultVolume: 0.15,
     loop: true,
   },
 ];

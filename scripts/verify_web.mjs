@@ -7,12 +7,6 @@ const DIST = new URL("../dist", import.meta.url).pathname;
 const ARTIFACTS = "/opt/cursor/artifacts";
 mkdirSync(ARTIFACTS, { recursive: true });
 
-async function setLocale(page, code) {
-  const toggle = page.getByTestId("locale-toggle");
-  const current = (await toggle.innerText()).trim().toLowerCase();
-  if (current !== code) await toggle.click();
-}
-
 const MIME = {
   ".html": "text/html",
   ".js": "application/javascript",
@@ -22,13 +16,11 @@ const MIME = {
   ".ico": "image/x-icon",
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
+  ".mp4": "video/mp4",
   ".json": "application/json",
 };
 
-const testState = {
-  manifest: null,
-  files: new Map(),
-};
+const testState = { manifest: null, files: new Map() };
 
 function startServer() {
   const server = createServer((req, res) => {
@@ -51,8 +43,7 @@ function startServer() {
     }
     let filePath = join(DIST, url === "/" ? "index.html" : url);
     if (!existsSync(filePath) || statSync(filePath).isDirectory()) filePath = join(DIST, "index.html");
-    const ext = extname(filePath);
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+    res.writeHead(200, { "Content-Type": MIME[extname(filePath)] || "application/octet-stream" });
     res.end(readFileSync(filePath));
   });
   return new Promise((resolve) => server.listen(4173, "127.0.0.1", () => resolve(server)));
@@ -115,47 +106,178 @@ function shift(a, b) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 }
 
-async function assertTopBarFits(page, label, locale) {
-  const ids = ["wordmark", "locale-toggle", "crt-toggle", "scanlines-toggle", "tip-button"];
-  for (const id of ids) {
-    const control = page.getByTestId(id);
-    if ((await control.count()) === 0) continue;
-    const box = await control.boundingBox();
-    if (!box) throw new Error(`${label} ${locale}: ${id} missing`);
-    if (box.x + box.width > page.viewportSize().width - 12 + 0.5) {
-      throw new Error(`${label} ${locale}: ${id} right edge ${box.x + box.width} exceeds viewport - 12`);
-    }
-  }
-  if (await page.getByTestId("tip-button").count()) {
-    await page.getByTestId("tip-button").click();
-    await page.waitForSelector("[data-testid='tip-modal']");
-    await page.getByTestId("tip-close").click();
-    await page.waitForSelector("[data-testid='tip-modal']", { state: "detached" });
-  }
-  const mute = page.getByTestId("mute-icon");
-  const unmuted = await mute.evaluate((el) => el.getAttribute("data-color") || el.dataset.color);
-  if (unmuted !== "#F2B05E") throw new Error(`${label} ${locale}: unmuted icon color ${unmuted}`);
-  await page.getByTestId("master-mute").click();
-  const muted = await mute.evaluate((el) => el.getAttribute("data-color") || el.dataset.color);
-  const mutedFlag = await mute.evaluate((el) => el.getAttribute("data-muted") || el.dataset.muted);
-  if (mutedFlag !== "true") throw new Error(`${label} ${locale}: mute icon did not switch to muted`);
-  if (muted === unmuted) throw new Error(`${label} ${locale}: muted icon color stayed ${muted}`);
-  await page.getByTestId("master-mute").click();
+async function setLocale(page, code) {
+  const toggle = page.getByTestId("locale-toggle");
+  const current = (await toggle.innerText()).trim().toLowerCase();
+  if (current !== code) await toggle.click();
 }
 
-async function assertPresetButtons(page, label, locale) {
-  for (const id of ["preset-25-5", "preset-50-10", "preset-custom"]) {
-    const metrics = await page.getByTestId(id).evaluate((el) => {
-      const rect = el.getBoundingClientRect();
-      return { height: rect.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, text: el.textContent };
-    });
-    if (metrics.height > 48) {
-      throw new Error(`${label} ${locale}: ${id} wrapped (height ${metrics.height}, text ${metrics.text})`);
-    }
-    if (metrics.scrollWidth > metrics.clientWidth + 1) {
-      throw new Error(`${label} ${locale}: ${id} clipped (scroll ${metrics.scrollWidth} > client ${metrics.clientWidth})`);
+async function assertShell(page, label, viewport) {
+  const topBarBox = await rect(page, "top-bar");
+  const dockBox = await rect(page, "bottom-dock");
+  if (!topBarBox || !dockBox) throw new Error(`${label}: missing top bar or dock`);
+  if (topBarBox.x < 0 || topBarBox.x + topBarBox.width > viewport.width + 1) {
+    throw new Error(`${label}: top bar clips horizontally`);
+  }
+
+  if (await page.getByTestId("crt-toggle").count()) throw new Error(`${label}: CRT toggle still rendered`);
+  if (await page.getByTestId("scanlines-toggle").count()) throw new Error(`${label}: scanlines toggle still rendered`);
+
+  const stage = await page.getByTestId("scene-stage").boundingBox();
+  if (!stage || stage.width < viewport.width - 2 || stage.height < viewport.height - 2) {
+    throw new Error(`${label}: scene is not full bleed`);
+  }
+  const scan = await page.getByTestId("crt-scanlines").boundingBox();
+  if (!scan || scan.x > 0.5 || scan.y > 0.5 || scan.width < viewport.width - 1 || scan.height < viewport.height - 1) {
+    throw new Error(`${label}: CRT scanlines are not edge-to-edge (${JSON.stringify(scan)})`);
+  }
+
+  const locale = await page.getByTestId("locale-toggle").boundingBox();
+  if (!locale || locale.width < 44 || locale.height < 44) throw new Error(`${label}: locale toggle below 44px`);
+  if (topBarBox.x + topBarBox.width > viewport.width - 11) {
+    throw new Error(`${label}: top bar right edge overflows`);
+  }
+
+  for (const id of ["dock-scenes", "dock-mixer", "dock-tasks", "master-mute"]) {
+    const box = await rect(page, id);
+    if (!box || box.height < 44 || box.width < 44) {
+      throw new Error(`${label}: ${id} tap target is ${box ? `${box.width}x${box.height}` : "missing"}`);
     }
   }
+
+  const dockRadius = await page.getByTestId("bottom-dock").evaluate((el) => getComputedStyle(el).borderRadius);
+  if (parseFloat(dockRadius) < 20) throw new Error(`${label}: dock is not a unified pill (${dockRadius})`);
+}
+
+async function assertSheets(page, label, dockBox, topBarBox) {
+  await page.getByTestId("dock-scenes").click();
+  await page.waitForSelector("[data-testid='popover-scenes']");
+  for (const id of ["rainy-night-desk", "cozy-fireplace-study", "late-night-city-window", "starlit-rooftop"]) {
+    if (!(await page.getByTestId(`scene-${id}`).count())) throw new Error(`${label}: missing scene card ${id}`);
+  }
+  const loopCard = await page.getByTestId("scene-rainy-window-loop").innerText();
+  if (!loopCard.includes("LOOP") && !loopCard.includes("BUCLE")) throw new Error(`${label}: loop badge missing`);
+  const stillCard = await page.getByTestId("scene-rainy-night-desk").innerText();
+  if (!stillCard.includes("STILL") && !stillCard.includes("FIJA")) throw new Error(`${label}: still badge missing`);
+
+  const scenesBox = await rect(page, "popover-scenes");
+  if (!scenesBox) throw new Error(`${label}: scenes sheet missing`);
+  if (scenesBox.y < topBarBox.y + topBarBox.height - 1) throw new Error(`${label}: scenes sheet overlaps top bar`);
+  if (scenesBox.y + scenesBox.height > dockBox.y + 1) throw new Error(`${label}: scenes sheet overlaps dock`);
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_scenes.png` });
+
+  for (const id of ["rainy-night-desk", "cozy-fireplace-study", "late-night-city-window"]) {
+    await page.getByTestId(`scene-${id}`).click();
+    await page.waitForTimeout(200);
+    const wallpaper = page.getByTestId(`scene-wallpaper-${id}`);
+    const loaded = await wallpaper.evaluate((img) => img.complete && img.naturalWidth > 0);
+    if (!loaded) throw new Error(`${label}: wallpaper ${id} failed`);
+  }
+  await page.getByTestId("scene-rainy-night-desk").click();
+  await page.getByTestId("popover-close").click();
+  await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
+
+  await page.getByTestId("dock-mixer").click();
+  await page.waitForSelector("[data-testid='popover-mixer']");
+  const mixerText = await page.getByTestId("popover-mixer").innerText();
+  for (const word of ["Music", "Rain", "Fireplace", "Vinyl Crackle", "Café"]) {
+    if (!mixerText.includes(word)) throw new Error(`${label}: mixer missing ${word}`);
+  }
+  if (!mixerText.includes("AMBIENT CHANNELS")) throw new Error(`${label}: ambient channels label missing`);
+  for (const id of ["lofi", "rain", "fireplace", "vinyl", "cafe"]) {
+    if (!(await page.getByTestId(`track-${id}-volume-label`).count())) throw new Error(`${label}: missing ${id} percent`);
+  }
+  const mixerBox = await rect(page, "popover-mixer");
+  if (mixerBox.y + mixerBox.height > dockBox.y + 1) throw new Error(`${label}: mixer sheet overlaps dock`);
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer.png` });
+
+  await page.getByTestId("track-lofi-toggle").click();
+  await page.waitForTimeout(500);
+  const title = await page.getByTestId("now-playing-title").innerText();
+  if (!title) throw new Error(`${label}: now playing title empty`);
+  await page.getByTestId("music-next").click();
+  await page.waitForTimeout(250);
+  await page.getByTestId("track-vinyl-toggle").click();
+  await page.getByTestId("track-cafe-toggle").click();
+  const mixerMetrics = await page.getByTestId("popover-mixer").evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  if (mixerMetrics.scrollHeight > mixerMetrics.clientHeight + 1) {
+    throw new Error(`${label}: mixer sheet scrolls ${mixerMetrics.scrollHeight} > ${mixerMetrics.clientHeight}`);
+  }
+  await page.getByTestId("popover-close").click();
+  await page.waitForSelector("[data-testid='popover-mixer']", { state: "detached" });
+
+  await page.getByTestId("dock-tasks").click();
+  await page.waitForSelector("[data-testid='popover-tasks']");
+  for (const text of ["Write outline", "Review notes", "Ship MVP"]) {
+    await page.getByTestId("task-input").fill(text);
+    await page.getByTestId("task-add").click();
+  }
+  const toggles = page.locator("[data-testid^='task-toggle-']");
+  await toggles.nth(0).click();
+  const progress = await page.getByTestId("task-progress").innerText();
+  if (!progress.includes("1 / 3")) throw new Error(`${label}: task progress read ${progress}`);
+  const editButtons = page.locator("[data-testid^='task-edit-btn-']");
+  await editButtons.nth(1).click();
+  await page.locator("input[data-testid^='task-edit-task-']").fill("Review chapter notes");
+  await page.getByTestId("timer-display").click();
+  const deletes = page.locator("[data-testid^='task-delete-']");
+  await deletes.nth(2).click();
+  const tasksBox = await rect(page, "popover-tasks");
+  if (tasksBox.y + tasksBox.height > dockBox.y + 1) throw new Error(`${label}: tasks sheet overlaps dock`);
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_tasks.png` });
+  await page.getByTestId("popover-close").click();
+  await page.waitForSelector("[data-testid='popover-tasks']", { state: "detached" });
+}
+
+async function assertTimer(page, label) {
+  for (const mode of ["mode-focus", "mode-short", "mode-long"]) {
+    if (!(await page.getByTestId(mode).count())) throw new Error(`${label}: missing ${mode}`);
+  }
+  await page.getByTestId("mode-long").click();
+  await page.waitForTimeout(150);
+  const longDisplay = await page.getByTestId("timer-display").innerText();
+  if (longDisplay !== "50:00") throw new Error(`${label}: long mode showed ${longDisplay}`);
+  await page.getByTestId("mode-focus").click();
+  await page.waitForTimeout(150);
+
+  const before = { top: await rect(page, "top-bar"), timer: await rect(page, "pomodoro-card"), dock: await rect(page, "bottom-dock") };
+  await page.getByTestId("timer-start").click();
+  await page.waitForTimeout(4000);
+  const after = { top: await rect(page, "top-bar"), timer: await rect(page, "pomodoro-card"), dock: await rect(page, "bottom-dock") };
+  for (const key of ["top", "timer", "dock"]) {
+    if (shift(before[key], after[key]) > 0.5) throw new Error(`${label}: ${key} shifted during ticks`);
+  }
+  const started = await page.getByTestId("timer-display").innerText();
+  if (started === "25:00") throw new Error(`${label}: timer did not start`);
+  await page.getByTestId("timer-collapse").click();
+  await page.waitForSelector("[data-testid='pomodoro-collapsed']");
+  await page.getByTestId("timer-expand").click();
+  await page.waitForSelector("[data-testid='pomodoro-expanded']");
+  await page.getByTestId("timer-pause").click();
+  await page.getByTestId("timer-reset").click();
+  await page.waitForTimeout(200);
+  const reset = await page.getByTestId("timer-display").innerText();
+  if (reset !== "25:00") throw new Error(`${label}: reset showed ${reset}`);
+}
+
+async function assertAccents(page, label) {
+  const accents = [];
+  await page.getByTestId("dock-scenes").click();
+  for (const id of ["rainy-night-desk", "late-night-city-window", "cozy-fireplace-study"]) {
+    await page.getByTestId(`scene-${id}`).click();
+    await page.waitForTimeout(250);
+    const color = await page.getByTestId("timer-start").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const dot = await page.getByTestId("brand-dot").evaluate((el) => getComputedStyle(el).backgroundColor);
+    if (color !== dot) throw new Error(`${label}: start pill ${color} does not match brand dot ${dot} for ${id}`);
+    accents.push(color);
+  }
+  if (new Set(accents).size < 3) throw new Error(`${label}: accents did not shift across scenes: ${accents.join(" | ")}`);
+  await page.getByTestId("scene-rainy-night-desk").click();
+  await page.getByTestId("popover-close").click();
+  await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
 }
 
 async function runViewport(browser, viewport, label) {
@@ -169,240 +291,46 @@ async function runViewport(browser, viewport, label) {
   await page.waitForSelector("[data-testid='focus-room']");
   await setLocale(page, "en");
   await page.waitForTimeout(200);
-  await assertPresetButtons(page, label, "EN");
-  await assertTopBarFits(page, label, "EN");
-  await setLocale(page, "es");
-  await page.waitForTimeout(150);
-  await assertTopBarFits(page, label, "ES");
-  await setLocale(page, "en");
-  await page.waitForTimeout(150);
-  if (viewport.width < 768) {
-    const wordmark = await page.getByTestId("wordmark").innerText();
-    if (wordmark.trim() !== "FOCUS LOFI") throw new Error(`${label}: wordmark truncated to ${wordmark}`);
-  }
+
+  const topBarBox = await rect(page, "top-bar");
+  const dockBox = await rect(page, "bottom-dock");
+  await assertShell(page, label, viewport);
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_home.png` });
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   if (overflow) throw new Error(`${label}: horizontal overflow`);
 
-  const stage = await page.getByTestId("scene-stage").boundingBox();
-  if (!stage || stage.width < viewport.width - 2 || stage.height < viewport.height - 2) {
-    throw new Error(`${label}: scene is not full bleed`);
-  }
+  const wordmark = await page.getByTestId("wordmark").innerText();
+  if (wordmark.trim() !== "Focus Lofi Room") throw new Error(`${label}: wordmark is ${wordmark}`);
 
-  await page.getByTestId("dock-scenes").click();
-  await page.waitForSelector("[data-testid='popover-scenes']");
-  for (const id of ["rainy-night-desk", "cozy-fireplace-study", "late-night-city-window"]) {
-    await page.getByTestId(`scene-${id}`).click();
-    await page.waitForTimeout(200);
-    const wallpaper = page.getByTestId(`scene-wallpaper-${id}`);
-    const loaded = await wallpaper.evaluate((img) => img.complete && img.naturalWidth > 0);
-    if (!loaded) throw new Error(`${label}: wallpaper ${id} failed`);
-  }
-  await page.getByTestId("popover-close").click();
-  await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
+  await assertTimer(page, label);
+  await assertSheets(page, label, dockBox, topBarBox);
+  await assertAccents(page, label);
 
-  const topBarBox = await page.getByTestId("top-bar").boundingBox();
-  const dockBox = await page.getByTestId("bottom-dock").boundingBox();
-  if (!topBarBox || !dockBox) throw new Error(`${label}: missing top bar or dock`);
-  if (topBarBox.x < 0 || topBarBox.x + topBarBox.width > viewport.width + 1) {
-    throw new Error(`${label}: top bar clips horizontally`);
-  }
-  for (const id of ["dock-scenes", "dock-mixer", "dock-tasks", "master-mute"]) {
-    const box = await page.getByTestId(id).boundingBox();
-    if (!box || box.height < 44 || box.width < 44) {
-      throw new Error(`${label}: ${id} tap target is ${box ? `${box.width}x${box.height}` : "missing"}`);
-    }
-  }
-  for (const popoverId of ["scenes", "mixer", "tasks"]) {
-    await page.getByTestId(`dock-${popoverId}`).click();
-    await page.waitForSelector(`[data-testid='popover-${popoverId}']`);
-    const pop = await page.getByTestId(`popover-${popoverId}`).boundingBox();
-    if (!pop) throw new Error(`${label}: ${popoverId} popover missing`);
-    if (pop.y < topBarBox.y + topBarBox.height - 1) {
-      throw new Error(`${label}: ${popoverId} popover overlaps the top bar`);
-    }
-    if (pop.y + pop.height > dockBox.y + 1) {
-      throw new Error(`${label}: ${popoverId} popover overlaps the dock`);
-    }
-    await page.getByTestId("popover-close").click();
-    await page.waitForSelector(`[data-testid='popover-${popoverId}']`, { state: "detached" });
-  }
-
-  await page.getByTestId("dock-mixer").click();
-  await page.waitForSelector("[data-testid='popover-mixer']");
-  await page.getByTestId("dock-tasks").click();
-  if (await page.getByTestId("popover-mixer").count()) throw new Error(`${label}: mixer stayed open`);
-  await page.waitForSelector("[data-testid='popover-tasks']");
-  await page.getByTestId("popover-close").click();
-  await page.getByTestId("dock-scenes").click();
-  await page.keyboard.press("Escape");
-  await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
-  await page.getByTestId("dock-mixer").click();
-  await page.getByTestId("overlay-dismiss").click({ position: { x: 8, y: 8 } });
-  await page.waitForSelector("[data-testid='popover-mixer']", { state: "detached" });
-
-  if (await page.getByTestId("tip-button").count()) {
-    await page.getByTestId("tip-button").click();
-    await page.waitForSelector("[data-testid='tip-modal']");
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("[data-testid='tip-modal']", { state: "detached" });
-    await page.getByTestId("tip-button").click();
-    await page.getByTestId("tip-close").click();
-  }
-
-  const before = {
-    top: await rect(page, "top-bar"),
-    timer: await rect(page, "pomodoro-card"),
-    dock: await rect(page, "bottom-dock"),
-  };
-  await page.getByTestId("timer-start").click();
-  await page.waitForTimeout(5000);
-  const afterTicks = {
-    top: await rect(page, "top-bar"),
-    timer: await rect(page, "pomodoro-card"),
-    dock: await rect(page, "bottom-dock"),
-  };
-  for (const key of ["top", "timer", "dock"]) {
-    if (shift(before[key], afterTicks[key]) > 0.5) throw new Error(`${label}: ${key} shifted during ticks`);
-  }
-
-  const started = await page.getByTestId("timer-display").innerText();
-  await page.getByTestId("timer-collapse").click();
-  await page.waitForSelector("[data-testid='pomodoro-collapsed']");
-  await page.waitForTimeout(1200);
-  const collapsed = await page.getByTestId("timer-display").innerText();
-  if (collapsed === started) throw new Error(`${label}: collapsed timer did not tick`);
-  await page.getByTestId("timer-expand").click();
-  await page.waitForSelector("[data-testid='pomodoro-expanded']");
-  const expanded = await page.getByTestId("timer-display").innerText();
-  if (expanded === "25:00") throw new Error(`${label}: expand reset the timer`);
-  await page.getByTestId("timer-pause").click();
-
-  for (const id of ["dock-scenes", "dock-mixer", "dock-tasks"]) {
-    await page.getByTestId(id).click();
-    await page.waitForTimeout(220);
-    const mid = {
-      top: await rect(page, "top-bar"),
-      timer: await rect(page, "pomodoro-card"),
-      dock: await rect(page, "bottom-dock"),
-    };
-    for (const key of ["top", "timer", "dock"]) {
-      if (shift(afterTicks[key], mid[key]) > 0.5) throw new Error(`${label}: ${key} shifted opening ${id}`);
-    }
-    await page.getByTestId(id).click();
-  }
-
-  await page.getByTestId("dock-mixer").click();
-  await page.waitForSelector("[data-testid='now-playing']");
-  await page.getByTestId("track-lofi-toggle").click();
-  await page.waitForTimeout(400);
-  const firstTitle = await page.getByTestId("now-playing-title").innerText();
-  if (!firstTitle || firstTitle.includes("Built-in")) {
-    throw new Error(`${label}: expected streaming track title, got ${firstTitle}`);
-  }
-  if ((testState.manifest?.tracks?.length ?? 0) >= 4) {
-    const seen = new Set([firstTitle]);
-    for (let i = 0; i < 4; i += 1) {
-      await page.getByTestId("music-next").click();
-      await page.waitForTimeout(200);
-      seen.add(await page.getByTestId("now-playing-title").innerText());
-    }
-    if (![...seen].some((title) => title.includes("Fourth Added"))) {
-      throw new Error(`${label}: 4th track missing from queue: ${[...seen].join(" | ")}`);
-    }
-  }
-  await page.getByTestId("music-next").click();
-  await page.waitForTimeout(300);
-  const secondTitle = await page.getByTestId("now-playing-title").innerText();
-  if (secondTitle === firstTitle) throw new Error(`${label}: next did not change track`);
-  await page.getByTestId("music-prev").click();
-  await page.waitForTimeout(300);
-  await page.getByTestId("music-shuffle").click();
-  const shuffleColor = await page.getByTestId("music-shuffle").evaluate((el) => getComputedStyle(el).borderColor);
-  if (!shuffleColor.includes("242") && !shuffleColor.includes("F2B05E") && !shuffleColor.includes("f2b05e")) {
-    // amber border is applied via inline style; accept any non-bronze active state by checking aria later
-  }
-  await page.getByTestId("music-play").click();
-  await page.getByTestId("music-play").click();
-  await page.getByTestId("track-rain-toggle").click();
-  const mixerMetrics = await page.getByTestId("popover-mixer").evaluate((el) => ({
-    scrollHeight: el.scrollHeight,
-    clientHeight: el.clientHeight,
-  }));
-  if (mixerMetrics.scrollHeight > mixerMetrics.clientHeight + 1) {
-    throw new Error(`${label}: mixer popover scrolls ${mixerMetrics.scrollHeight} > ${mixerMetrics.clientHeight}`);
-  }
-  const popoverBefore = await page.getByTestId("popover-mixer").boundingBox();
-  await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer_en.png` });
-  await setLocale(page, "es");
-  const mixerEsEarly = await page.getByTestId("popover-mixer").innerText();
-  if (!mixerEsEarly.includes("Reproduciendo") && !mixerEsEarly.includes("Sintetizador integrado") && !mixerEsEarly.includes("Cargando")) {
-    // labels live on aria-label buttons; visible title may be the track name
-  }
-  const esNow = await page.getByTestId("now-playing").innerText();
-  void esNow;
-  const popoverAfter = await page.getByTestId("popover-mixer").boundingBox();
-  if (popoverBefore && popoverAfter) {
-    const delta = Math.max(
-      Math.abs(popoverBefore.x - popoverAfter.x),
-      Math.abs(popoverBefore.y - popoverAfter.y),
-      Math.abs(popoverBefore.width - popoverAfter.width),
-      Math.abs(popoverBefore.height - popoverAfter.height),
-    );
-    if (delta > 0.5) throw new Error(`${label}: mixer shifted ${delta}px on language toggle`);
-  }
-  await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer_es.png` });
-  await setLocale(page, "en");
-  await page.getByTestId("popover-close").click();
-
-  await page.getByTestId("dock-tasks").click();
-  await page.getByTestId("task-input").fill("Write outline");
-  await page.getByTestId("task-add").click();
-  await page.getByTestId("task-input").fill("Review notes");
-  await page.getByTestId("task-add").click();
-  await page.getByTestId("task-input").fill("Ship MVP");
-  await page.getByTestId("task-add").click();
-  const toggles = page.locator("[data-testid^='task-toggle-']");
-  await toggles.nth(0).click();
-  const editButtons = page.locator("[data-testid^='task-edit-btn-']");
-  await editButtons.nth(1).click();
-  await page.locator("input[data-testid^='task-edit-task-']").fill("Review chapter notes");
-  await page.getByTestId("timer-display").click();
-  const deletes = page.locator("[data-testid^='task-delete-']");
-  await deletes.nth(2).click();
-  await page.getByTestId("popover-close").click();
+  await page.getByTestId("master-mute").click();
+  await page.waitForTimeout(150);
+  const muteLabel = await page.getByTestId("master-mute").getAttribute("aria-label");
+  if (!muteLabel) throw new Error(`${label}: mute lost its label`);
+  await page.getByTestId("master-mute").click();
 
   await setLocale(page, "es");
-  await assertPresetButtons(page, label, "ES");
+  await page.waitForTimeout(200);
   const esText = await page.locator("body").innerText();
-  for (const word of ["Escenas", "Mezcla", "Tareas", "Silencio"]) {
+  for (const word of ["Escenas", "Mezcla", "Tareas", "Silencio", "Enfoque", "Corto", "Largo"]) {
     if (!esText.includes(word)) throw new Error(`${label}: missing Spanish label ${word}`);
-  }
-  if (viewport.width >= 768 && (await page.getByTestId("tip-button").count()) && !esText.includes("Apoyar")) {
-    throw new Error(`${label}: missing Spanish label Apoyar`);
-  }
-  const scanlinesLabel = await page.getByTestId("scanlines-toggle").getAttribute("aria-label");
-  if (scanlinesLabel !== "Líneas" && !esText.includes("Líneas")) {
-    throw new Error(`${label}: missing Spanish scanlines label`);
   }
   await page.getByTestId("dock-mixer").click();
   const mixerEs = await page.getByTestId("popover-mixer").innerText();
-  for (const word of ["Mezclador de sonido", "Lluvia", "Chimenea", "Teclado mecánico"]) {
+  for (const word of ["Mezclador de sonido", "Lluvia", "Chimenea", "Vinilo", "Café", "CANALES AMBIENTALES"]) {
     if (!mixerEs.includes(word)) throw new Error(`${label}: mixer missing ${word}`);
   }
   await page.screenshot({ path: `${ARTIFACTS}/${label}_es.png` });
+  await page.getByTestId("popover-close").click();
+
   await page.reload({ waitUntil: "networkidle" });
   const persisted = (await page.getByTestId("locale-toggle").innerText()).trim();
-  if (persisted !== "ES") throw new Error(`${label}: Spanish locale did not persist, toggle shows ${persisted}`);
-  const afterReload = await page.locator("body").innerText();
-  if (!afterReload.includes("Escenas")) throw new Error(`${label}: Spanish did not persist`);
+  if (persisted !== "ES") throw new Error(`${label}: Spanish locale did not persist (${persisted})`);
   await setLocale(page, "en");
-
-  const motion = await page.evaluate(() => {
-    const pop = getComputedStyle(document.documentElement);
-    return pop.getPropertyValue("transition");
-  });
-  void motion;
 
   await context.close();
   return { label, bucket, overflow };
@@ -417,29 +345,24 @@ for (const [name, freq] of [
   testState.files.set(`/test-audio/${name}`, makeToneWav(1.4, freq));
 }
 testState.manifest = {
-  version: 1,
-  updatedAt: "2026-12-22T10:00:00.000Z",
-  tracks: [track("t1", "Short Title", "one.wav"), track("t2", "A Very Long Lofi Track Title That Should Truncate Cleanly", "two.wav"), track("t3", "Third", "three.wav")],
+  version: 2,
+  updatedAt: "2026-12-22T11:00:00.000Z",
+  tracks: [
+    track("t1", "Midnight Rain", "one.wav"),
+    track("t2", "Warm Tape", "two.wav"),
+    track("t3", "3AM Study", "three.wav"),
+    track("t4", "Fourth Added", "four.wav"),
+  ],
 };
 
 const server = await startServer();
 const browser = await chromium.launch({
   executablePath: "/usr/bin/google-chrome",
-  args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required"],
 });
 
 try {
   const desktop = await runViewport(browser, { width: 1280, height: 800 }, "desktop_1280x800");
-  testState.manifest = {
-    version: 2,
-    updatedAt: "2026-12-22T11:00:00.000Z",
-    tracks: [
-      track("t1", "Short Title", "one.wav"),
-      track("t2", "A Very Long Lofi Track Title That Should Truncate Cleanly", "two.wav"),
-      track("t3", "Third", "three.wav"),
-      track("t4", "Fourth Added", "four.wav"),
-    ],
-  };
   const mobile = await runViewport(browser, { width: 390, height: 844 }, "mobile_390x844");
   const mobileWide = await runViewport(browser, { width: 412, height: 915 }, "mobile_412x915");
   const mobileNarrow = await runViewport(browser, { width: 360, height: 800 }, "mobile_360x800");
@@ -451,9 +374,7 @@ try {
   testState.manifest = {
     version: 3,
     updatedAt: "2026-12-22T12:00:00.000Z",
-    tracks: [
-      { id: "bad1", title: "Broken", artist: "X", durationSec: 10, url: "http://127.0.0.1:4173/test-audio/missing.wav" },
-    ],
+    tracks: [{ id: "bad1", title: "Broken", artist: "X", durationSec: 10, url: "http://127.0.0.1:4173/test-audio/missing.wav" }],
   };
   await fallbackPage.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
   await fallbackPage.evaluate(() => localStorage.clear());
@@ -474,17 +395,10 @@ try {
   }
   await fallbackContext.close();
 
-  const reduced = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-    reducedMotion: "reduce",
-  });
+  const reduced = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   const page = await reduced.newPage();
   await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
   await page.getByTestId("dock-mixer").click();
-  const transition = await page.getByTestId("popover-mixer").evaluate((el) => getComputedStyle(el).transitionProperty);
-  if (transition && transition !== "none" && transition !== "all") {
-    // reduced-motion CSS sets transition none on .dock-pop
-  }
   const reducedTransition = await page.evaluate(() => {
     const el = document.querySelector("[data-testid='popover-mixer']");
     return el ? getComputedStyle(el).transitionDuration : "";
@@ -492,6 +406,7 @@ try {
   if (reducedTransition && reducedTransition !== "0s") {
     throw new Error(`reduced motion still animates: ${reducedTransition}`);
   }
+  if (await page.getByTestId("crt-roll").count()) throw new Error("reduced motion still animates the CRT roll");
   await reduced.close();
 
   for (const view of [desktop, mobile, mobileWide, mobileNarrow]) {

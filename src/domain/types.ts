@@ -20,7 +20,7 @@ export interface SceneAsset {
   cropScale?: number; // cover scale that trims corner watermarks
 }
 
-export type AudioTrackId = "lofi" | "rain" | "fireplace" | "keyboard";
+export type AudioTrackId = "lofi" | "rain" | "fireplace" | "vinyl" | "cafe";
 
 export interface AudioTrack {
   id: AudioTrackId;
@@ -36,6 +36,7 @@ export interface MixerState {
 }
 
 export type TimerPhase = "focus" | "break";
+export type TimerMode = "focus" | "short" | "long";
 export type TimerPreset = "25/5" | "50/10" | "custom";
 export type TimerStatus = "idle" | "running" | "paused";
 
@@ -72,4 +73,4 @@ export interface TipConfig {
   solAddress?: string;
 }
 
-export const AUDIO_TRACK_IDS: AudioTrackId[] = ["lofi", "rain", "fireplace", "keyboard"];
+export const AUDIO_TRACK_IDS: AudioTrackId[] = ["lofi", "rain", "fireplace", "vinyl", "cafe"];

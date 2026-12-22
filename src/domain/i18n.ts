@@ -2,11 +2,14 @@ export type Locale = "en" | "es";
 
 export const I18N = {
   en: {
-    wordmark: "FOCUS LOFI",
+    wordmark: "Focus Lofi Room",
     crt: "CRT",
     scanlines: "Scanlines",
     support: "Support",
     focus: "FOCUS",
+    modeFocus: "Focus",
+    modeShort: "Short",
+    modeLong: "Long",
     break: "BREAK",
     done: "DONE",
     custom: "Custom",
@@ -23,7 +26,13 @@ export const I18N = {
     dockMixer: "Mixer",
     dockMute: "Mute",
     tasks: "Tasks",
-    soundMixer: "Sound mixer",
+    focusTasks: "Focus Tasks",
+    ambientChannels: "AMBIENT CHANNELS",
+    muteAll: "Mute All",
+    loopBadge: "LOOP",
+    stillBadge: "STILL",
+    doneCount: "done",
+    soundMixer: "Sound Mixer",
     masterMute: "Master mute",
     unmute: "Unmute",
     close: "Close",
@@ -47,10 +56,11 @@ export const I18N = {
     sceneCity: "Late-Night City Window",
     sceneRainLoop: "Rainy Window Loop",
     sceneRooftop: "Starlit Rooftop",
-    trackLofi: "Lofi Loop",
+    trackLofi: "Music",
     trackRain: "Rain",
     trackFireplace: "Fireplace",
-    trackKeyboard: "Mechanical Keyboard",
+    trackVinyl: "Vinyl Crackle",
+    trackCafe: "Café",
     nowPlaying: "Now playing",
     previousTrack: "Previous track",
     nextTrack: "Next track",
@@ -59,11 +69,14 @@ export const I18N = {
     loadingTrack: "Loading track…",
   },
   es: {
-    wordmark: "FOCUS LOFI",
+    wordmark: "Focus Lofi Room",
     crt: "CRT",
     scanlines: "Líneas",
     support: "Apoyar",
     focus: "ENFOQUE",
+    modeFocus: "Enfoque",
+    modeShort: "Corto",
+    modeLong: "Largo",
     break: "DESCANSO",
     done: "HECHAS",
     custom: "Personalizado",
@@ -80,6 +93,12 @@ export const I18N = {
     dockMixer: "Mezcla",
     dockMute: "Silencio",
     tasks: "Tareas",
+    focusTasks: "Tareas de enfoque",
+    ambientChannels: "CANALES AMBIENTALES",
+    muteAll: "Silenciar todo",
+    loopBadge: "BUCLE",
+    stillBadge: "FIJA",
+    doneCount: "hechas",
     soundMixer: "Mezclador de sonido",
     masterMute: "Silenciar todo",
     unmute: "Activar sonido",
@@ -104,10 +123,11 @@ export const I18N = {
     sceneCity: "Ventana nocturna a la ciudad",
     sceneRainLoop: "Ventana de lluvia en bucle",
     sceneRooftop: "Azotea estrellada",
-    trackLofi: "Loop Lofi",
+    trackLofi: "Música",
     trackRain: "Lluvia",
     trackFireplace: "Chimenea",
-    trackKeyboard: "Teclado mecánico",
+    trackVinyl: "Vinilo",
+    trackCafe: "Café",
     nowPlaying: "Reproduciendo",
     previousTrack: "Pista anterior",
     nextTrack: "Siguiente pista",
@@ -127,8 +147,7 @@ export function normalizeLocale(raw: unknown, fallback: Locale = "en"): Locale {
   return raw === "es" || raw === "en" ? raw : fallback;
 }
 
-export function translate(locale: Locale, key: I18nKey): string {
-  return I18N[locale][key] ?? I18N.en[key];
+export function translate(locale: Locale, key: I18nKey): string {  return I18N[locale][key] ?? I18N.en[key];
 }
 
 export function sceneLabel(locale: Locale, sceneId: string): string {
@@ -148,7 +167,8 @@ export function trackLabel(locale: Locale, trackId: string): string {
     lofi: "trackLofi",
     rain: "trackRain",
     fireplace: "trackFireplace",
-    keyboard: "trackKeyboard",
+    vinyl: "trackVinyl",
+    cafe: "trackCafe",
   };
   const key = map[trackId];
   return key ? translate(locale, key) : trackId;

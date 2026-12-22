@@ -1,4 +1,4 @@
-import type { TimerPhase, TimerPreset, TimerState } from "./types";
+import type { TimerMode, TimerPhase, TimerPreset, TimerState } from "./types";
 
 export const MIN_MINUTES = 1;
 export const MAX_MINUTES = 180;
@@ -54,8 +54,7 @@ export function formatTimerDisplay(ms: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-export function applyPreset(state: TimerState, preset: TimerPreset): TimerState {
-  if (preset === "custom") {
+export function applyPreset(state: TimerState, preset: TimerPreset): TimerState {  if (preset === "custom") {
     return createTimerState({
       ...state,
       preset: "custom",
@@ -180,4 +179,23 @@ export function hydrateTimer(state: TimerState, now: number): TickResult {
     return tickTimer(state, now);
   }
   return { state, completed: false, completedPhase: null };
+}
+
+export const TIMER_MODES: Record<TimerMode, { preset: TimerPreset; focus: number; break: number }> = {
+  focus: { preset: "25/5", focus: 25, break: 5 },
+  short: { preset: "25/5", focus: 25, break: 5 },
+  long: { preset: "50/10", focus: 50, break: 10 },
+};
+
+export function timerModeOf(state: Pick<TimerState, "preset" | "focusMinutes">): TimerMode {
+  if (state.preset === "custom") return "focus";
+  return state.preset === "50/10" ? "long" : "focus";
+}
+
+export function applyMode(state: TimerState, mode: TimerMode): TimerState {
+  const target = TIMER_MODES[mode];
+  if (state.preset === target.preset && state.focusMinutes === target.focus && state.breakMinutes === target.break) {
+    return state;
+  }
+  return applyPreset(state, target.preset);
 }

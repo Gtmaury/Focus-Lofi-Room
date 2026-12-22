@@ -94,7 +94,7 @@ export function useMixerEngine(mixer: MixerState) {
       }
     }
 
-    const lead = players.current.lofi ?? players.current.rain ?? players.current.fireplace ?? players.current.keyboard;
+    const lead = players.current.lofi ?? players.current.rain ?? players.current.fireplace ?? players.current.vinyl;
     if (lead && Platform.OS !== "web") {
       try {
         lead.setActiveForLockScreen(audible, {

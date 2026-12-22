@@ -56,28 +56,28 @@ export function startSynthTrack(id: AudioTrackId, volume: number): SynthHandle |
     nodes.push(osc, filter);
   } else {
     const source = ctx.createBufferSource();
-    source.buffer = makeNoiseBuffer(ctx, id === "keyboard" ? 1 : 2);
+    source.buffer = makeNoiseBuffer(ctx, id === "vinyl" ? 1 : 2);
     source.loop = true;
     const filter = ctx.createBiquadFilter();
-    filter.type = id === "rain" ? "highpass" : id === "fireplace" ? "lowpass" : "bandpass";
-    filter.frequency.value = id === "rain" ? 800 : id === "fireplace" ? 400 : 1800;
+    filter.type = id === "rain" ? "highpass" : id === "fireplace" || id === "cafe" ? "lowpass" : "bandpass";
+    filter.frequency.value = id === "rain" ? 800 : id === "fireplace" ? 400 : id === "cafe" ? 900 : 1800;
     source.connect(filter);
     filter.connect(gain);
     source.start();
     nodes.push(source, filter);
 
-    if (id === "keyboard") {
-      const click = () => {
+    if (id === "vinyl") {
+      const crackle = () => {
         const osc = ctx.createOscillator();
         const clickGain = ctx.createGain();
         osc.frequency.value = 1800 + Math.random() * 1400;
-        clickGain.gain.value = 0.2;
+        clickGain.gain.value = 0.12;
         osc.connect(clickGain);
         clickGain.connect(gain);
         osc.start();
         osc.stop(ctx.currentTime + 0.03);
       };
-      const interval = window.setInterval(click, 180);
+      const interval = window.setInterval(crackle, 240);
       timers.push(interval);
     }
   }

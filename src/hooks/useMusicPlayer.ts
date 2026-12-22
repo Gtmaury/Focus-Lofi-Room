@@ -323,6 +323,11 @@ export function useMusicPlayer(mixer: MixerState) {
     music: player,
     currentTrack,
     trackCount: player.queue.length,
+    tracks: playableTracks(manifest, failedRef.current),
+    playTrack: (id: string) => {
+      wantPlayRef.current = true;
+      void playById(id);
+    },
     togglePlay,
     next: () => advance(1),
     previous: () => advance(-1),
