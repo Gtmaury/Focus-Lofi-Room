@@ -5,18 +5,26 @@ export async function ensurePomodoroChannel(): Promise<void> {
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
-  if (typeof Notification === "undefined") return false;
-  if (Notification.permission === "granted") return true;
-  if (Notification.permission === "denied") return false;
-  const result = await Notification.requestPermission();
-  return result === "granted";
+  try {
+    if (typeof Notification === "undefined") return false;
+    if (Notification.permission === "granted") return true;
+    if (Notification.permission === "denied") return false;
+    const result = await Notification.requestPermission();
+    return result === "granted";
+  } catch {
+    return false;
+  }
 }
 
 export async function notifyPhaseComplete(phase: "focus" | "break"): Promise<void> {
-  const title = phase === "focus" ? "Focus session complete" : "Break complete";
-  const body =
-    phase === "focus" ? "Nice work. Time for a short break." : "Break is over. Ready for another focus block?";
-  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-    new Notification(title, { body });
+  try {
+    const title = phase === "focus" ? "Focus session complete" : "Break complete";
+    const body =
+      phase === "focus" ? "Nice work. Time for a short break." : "Break is over. Ready for another focus block?";
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification(title, { body });
+    }
+  } catch {
+    // Browser notification failures stay silent; the in-app chime still plays.
   }
 }

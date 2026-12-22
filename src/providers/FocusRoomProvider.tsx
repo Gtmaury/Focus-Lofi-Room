@@ -127,7 +127,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
       setHydrated(true);
     }
     void hydrate();
-    void requestNotificationPermission();
+    void requestNotificationPermission().catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -171,7 +171,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
       if (result.completed && result.completedPhase) {
         setTimer(result.state);
         void playChime();
-        void notifyPhaseComplete(result.completedPhase);
+        void notifyPhaseComplete(result.completedPhase).catch(() => undefined);
       } else if (result.state.remainingMs !== timerRef.current.remainingMs) {
         setTimer(result.state);
       }

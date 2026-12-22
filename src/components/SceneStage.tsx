@@ -62,11 +62,13 @@ function SceneImage({
 }) {
   if (Platform.OS !== "web") {
     return (
-      <Image
-        source={typeof scene.source === "number" ? scene.source : { uri: String(scene.source) }}
-        resizeMode="cover"
-        style={{ position: "absolute", width: "100%", height: "100%", opacity }}
-      />
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Image
+          source={typeof scene.source === "number" ? scene.source : { uri: String(scene.source) }}
+          resizeMode="cover"
+          style={[StyleSheet.absoluteFill, { opacity }]}
+        />
+      </View>
     );
   }
   return (

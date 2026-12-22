@@ -36,7 +36,7 @@ export function PixelBackdrop({
           source={typeof scene.source === "number" ? scene.source : { uri: scene.source }}
           resizeMode="cover"
           accessibilityLabel={scene.name}
-          style={styles.image}
+          style={StyleSheet.absoluteFill}
         />
       )}
       <View style={styles.scrim} />
@@ -45,10 +45,6 @@ export function PixelBackdrop({
 }
 
 const styles = StyleSheet.create({
-  image: {
-    width: "100%",
-    height: "100%",
-  },
   scrim: {
     ...StyleSheet.absoluteFill,
     backgroundColor: COZY_THEME.surface.backdropScrim,
