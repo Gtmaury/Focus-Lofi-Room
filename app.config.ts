@@ -5,7 +5,7 @@ const config: ExpoConfig = {
   slug: "focus-lofi-room",
   version: "1.0.0",
   orientation: "default",
-  icon: "./assets/images/icon.png",
+  icon: "./assets/icon.png",
   scheme: "focuslofiroom",
   userInterfaceStyle: "dark",
   ios: {
@@ -15,10 +15,8 @@ const config: ExpoConfig = {
   android: {
     package: "com.gtmaury.focuslofiroom",
     adaptiveIcon: {
-      backgroundColor: "#0C0E20",
-      foregroundImage: "./assets/images/android-icon-foreground.png",
-      backgroundImage: "./assets/images/android-icon-background.png",
-      monochromeImage: "./assets/images/android-icon-monochrome.png",
+      backgroundColor: "#0A061F",
+      foregroundImage: "./assets/adaptive-icon.png",
     },
     permissions: [
       "android.permission.FOREGROUND_SERVICE",
@@ -32,7 +30,7 @@ const config: ExpoConfig = {
   web: {
     bundler: "metro",
     output: "static",
-    favicon: "./assets/images/favicon.png",
+    favicon: "./assets/favicon.png",
     name: "Focus Lofi Room",
     shortName: "Focus Lofi",
     description:
@@ -43,9 +41,9 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#0C0E20",
-        image: "./assets/images/splash-icon.png",
-        imageWidth: 120,
+        backgroundColor: "#0A061F",
+        image: "./assets/splash-icon.png",
+        imageWidth: 180,
       },
     ],
     [

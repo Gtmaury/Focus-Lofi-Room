@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Image, Platform, StyleSheet, View } from "react-native";
 
+import { CrtOverlay } from "@/components/CrtOverlay";
 import type { SceneAsset } from "@/domain/types";
 import { COZY_DOCK_THEME } from "@/theme/tokens";
 
@@ -45,8 +46,7 @@ export function SceneStage({
       {previous ? <SceneImage scene={previous} opacity={fadeIn ? 0 : 1} reducedMotion={reducedMotion} /> : null}
       <SceneImage scene={current} opacity={fadeIn ? 1 : 0} reducedMotion={reducedMotion} />
       <View style={[StyleSheet.absoluteFill, styles.vignette]} />
-      {crt ? <View testID="crt-glow" style={[StyleSheet.absoluteFill, styles.crt]} /> : null}
-      {scanlines ? <View testID="crt-scanlines" style={[StyleSheet.absoluteFill, styles.scanlines]} /> : null}
+      <CrtOverlay crt={crt} scanlines={scanlines} reducedMotion={reducedMotion} />
     </View>
   );
 }
@@ -95,18 +95,5 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     borderWidth: 48,
     borderColor: COZY_DOCK_THEME.vignetteEdge,
-  },
-  crt: {
-    borderRadius: 18,
-    borderWidth: 10,
-    borderColor: "rgba(18, 13, 10, 0.18)",
-    shadowColor: "#000",
-    shadowOpacity: 0.35,
-    shadowRadius: 24,
-  },
-  scanlines: {
-    opacity: 0.28,
-    backgroundImage:
-      "repeating-linear-gradient(to bottom, rgba(18,13,10,0.18) 0px, rgba(18,13,10,0.18) 1px, transparent 1px, transparent 3px)",
   },
 });
