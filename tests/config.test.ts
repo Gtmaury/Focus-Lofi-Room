@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+
+import config from "../app.config";
+
+const REQUIRED_PERMISSIONS = [
+  "android.permission.FOREGROUND_SERVICE",
+  "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+  "android.permission.POST_NOTIFICATIONS",
+  "android.permission.WAKE_LOCK",
+  "android.permission.VIBRATE",
+  "android.permission.RECEIVE_BOOT_COMPLETED",
+];
+
+const BLOCKED_PERMISSIONS = ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"];
+
+describe("Android permission config", () => {
+  it("blocks microphone and overlay permissions so Play review sees only used ones", () => {
+    expect(config.android?.blockedPermissions).toEqual(BLOCKED_PERMISSIONS);
+  });
+
+  it("keeps the playback, notification, and boot permissions the app relies on", () => {
+    for (const permission of REQUIRED_PERMISSIONS) {
+      expect(config.android?.permissions).toContain(permission);
+    }
+    expect(config.android?.permissions).not.toContain("android.permission.RECORD_AUDIO");
+  });
+
+  it("turns off microphone recording in the expo-audio plugin while keeping background playback", () => {
+    const audioPlugin = config.plugins?.find(
+      (plugin): plugin is [string, Record<string, unknown>] => Array.isArray(plugin) && plugin[0] === "expo-audio",
+    );
+    expect(audioPlugin).toBeTruthy();
+    expect(audioPlugin?.[1]).toMatchObject({ enableBackgroundPlayback: true, recordAudioAndroid: false });
+  });
+
+  it("keeps the adaptive icon and package untouched", () => {
+    expect(config.android?.package).toBe("com.gtmaury.focuslofiroom");
+    expect(config.android?.adaptiveIcon).toMatchObject({
+      backgroundColor: "#190F0D",
+      foregroundImage: "./assets/adaptive-icon.png",
+    });
+  });
+});

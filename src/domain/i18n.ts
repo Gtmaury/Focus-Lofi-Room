@@ -3,8 +3,6 @@ export type Locale = "en" | "es";
 export const I18N = {
   en: {
     wordmark: "Focus Lofi Room",
-    crt: "CRT",
-    scanlines: "Scanlines",
     support: "Support",
     focus: "FOCUS",
     modeFocus: "Focus",
@@ -49,8 +47,6 @@ export const I18N = {
     bmc: "Buy Me a Coffee",
     copySol: "Copy USDT-SOL address",
     copiedSol: "Copied USDT-SOL address",
-    pro: "Pro",
-    lockedScene: "is a Pro scene.",
     sceneAtlantean: "Atlantean Archive",
     sceneKyoto: "Rainy Kyoto Alley",
     sceneTrain: "Midnight Night Train",
@@ -77,8 +73,6 @@ export const I18N = {
   },
   es: {
     wordmark: "Focus Lofi Room",
-    crt: "CRT",
-    scanlines: "Líneas",
     support: "Apoyar",
     focus: "ENFOQUE",
     modeFocus: "Enfoque",
@@ -123,8 +117,6 @@ export const I18N = {
     bmc: "Invítame un café",
     copySol: "Copiar dirección USDT-SOL",
     copiedSol: "Dirección USDT-SOL copiada",
-    pro: "Pro",
-    lockedScene: "es una escena Pro.",
     sceneAtlantean: "Archivo Atlante",
     sceneKyoto: "Callejón de Kioto",
     sceneTrain: "Tren Nocturno",

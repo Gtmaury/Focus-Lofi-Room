@@ -26,6 +26,10 @@ const config: ExpoConfig = {
       "android.permission.VIBRATE",
       "android.permission.RECEIVE_BOOT_COMPLETED",
     ],
+    blockedPermissions: [
+      "android.permission.RECORD_AUDIO",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+    ],
   },
   web: {
     bundler: "metro",
@@ -50,6 +54,7 @@ const config: ExpoConfig = {
       "expo-audio",
       {
         enableBackgroundPlayback: true,
+        recordAudioAndroid: false,
       },
     ],
     "expo-asset",

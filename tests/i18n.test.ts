@@ -13,6 +13,14 @@ describe("EN/ES i18n", () => {
     }
   });
 
+  it("drops keys left over from the removed CRT toggles and Pro scene lock", () => {
+    for (const key of ["crt", "scanlines", "pro", "lockedScene"]) {
+      expect(I18N.en).not.toHaveProperty(key);
+      expect(I18N.es).not.toHaveProperty(key);
+    }
+    expect(dictionaryKeys()).not.toEqual(expect.arrayContaining(["crt", "scanlines", "pro", "lockedScene"]));
+  });
+
   it("defaults to Spanish when the device locale starts with es", () => {
     expect(detectDefaultLocale("es-MX")).toBe("es");
     expect(detectDefaultLocale("en-US")).toBe("en");
