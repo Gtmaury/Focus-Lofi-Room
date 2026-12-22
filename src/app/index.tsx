@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, StatusBar, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CozySlider } from "@/components/CozySlider";
 import { SceneStage } from "@/components/SceneStage";
@@ -11,6 +12,7 @@ import { isSceneLocked } from "@/domain/entitlements";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useFocusRoom } from "@/providers/FocusRoomProvider";
 import { shouldShowTipButton, visibleTipOptions } from "@/domain/tips";
+import { computeOverlayLayout } from "@/domain/safeAreaLayout";
 import { COZY_DOCK_THEME } from "@/theme/tokens";
 import * as Clipboard from "expo-clipboard";
 import { Linking } from "react-native";
@@ -19,12 +21,28 @@ const FIXED = "absolute" as const;
 
 export default function FocusRoomScreen() {
   const room = useFocusRoom();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [mobile, setMobile] = useState(false);
+  const [compactTopBar, setCompactTopBar] = useState(false);
+  const [topBarHeight, setTopBarHeight] = useState(36);
+  const [dockHeight, setDockHeight] = useState(60);
+  const [layoutReady, setLayoutReady] = useState(Platform.OS !== "web");
 
   useEffect(() => {
     setMobile(width < 768);
+    setCompactTopBar(width < 480);
+    setLayoutReady(true);
   }, [width]);
+  const layout = computeOverlayLayout({
+    platform: Platform.OS,
+    width: layoutReady ? width : 1280,
+    height: layoutReady ? height : 800,
+    insets,
+    statusBarHeight: StatusBar.currentHeight,
+    topBarHeight,
+    dockHeight,
+  });
   const reducedMotion = useReducedMotion();
   const [popover, setPopover] = useState<DockPopover | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
@@ -83,18 +101,34 @@ export default function FocusRoomScreen() {
         />
       )}
 
+      {Platform.OS === "android" ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: FIXED,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: Math.max(insets.bottom, 48),
+            backgroundColor: "#1B1512",
+            zIndex: 10,
+          }}
+        />
+      ) : null}
+
       <View
         testID="top-bar"
+        onLayout={(event) => setTopBarHeight(event.nativeEvent.layout.height)}
         style={{
           position: FIXED,
-          top: 16,
-          left: mobile ? 12 : 20,
-          right: mobile ? 12 : 20,
+          top: layout.topBarTop,
+          left: layout.topBarLeft,
+          right: layout.topBarRight,
           zIndex: 30,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 8,
+          gap: compactTopBar ? 6 : 8,
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
@@ -115,7 +149,7 @@ export default function FocusRoomScreen() {
             </Text>
           )}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: compactTopBar ? 4 : 6, flexShrink: 1, minWidth: 0 }}>
           <View style={[glass, { flexDirection: "row", borderRadius: 999, overflow: "hidden" }]}>
             {(["en", "es"] as const).map((code) => (
               <Pressable
@@ -144,30 +178,31 @@ export default function FocusRoomScreen() {
           </View>
           <Pill
             testID="crt-toggle"
-            label={mobile ? "▣" : room.t("crt")}
+            label={compactTopBar || mobile ? "▣" : room.t("crt")}
             accessibilityLabel={room.t("crt")}
             active={room.display.crt}
             onPress={room.toggleCrtPref}
-            icon={mobile ? undefined : "▣"}
+            icon={compactTopBar || mobile ? undefined : "▣"}
           />
           <Pill
             testID="scanlines-toggle"
-            label={mobile ? "≡" : room.t("scanlines")}
+            label={compactTopBar || mobile ? "≡" : room.t("scanlines")}
             accessibilityLabel={room.t("scanlines")}
             active={room.display.scanlines}
             onPress={room.toggleScanlinesPref}
-            icon={mobile ? undefined : "≡"}
+            icon={compactTopBar || mobile ? undefined : "≡"}
           />
           {shouldShowTipButton(room.tipConfig) ? (
             <Pressable
               testID="tip-button"
+              accessibilityLabel={room.t("support")}
               onPress={() => {
                 setPopover(null);
                 setSupportOpen(true);
               }}
               style={[glass, pillStyle]}
             >
-              <Text style={pillText}>♥ {room.t("support")}</Text>
+              <Text style={pillText}>{compactTopBar ? "♥" : `♥ ${room.t("support")}`}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -177,9 +212,9 @@ export default function FocusRoomScreen() {
         testID="pomodoro-card"
         style={{
           position: FIXED,
-          top: 64,
-          left: mobile ? 12 : 20,
-          width: mobile ? Math.min(256, width - 24) : 256,
+          top: layout.pomodoroTop,
+          left: layout.preserveDesktopWeb ? 20 : layout.topBarLeft,
+          width: mobile ? Math.min(256, width - layout.topBarLeft - layout.topBarRight) : 256,
           zIndex: 30,
         }}
       >
@@ -320,8 +355,8 @@ export default function FocusRoomScreen() {
             glass,
             {
               position: FIXED,
-              left: mobile ? 12 : 20,
-              bottom: 20,
+              left: layout.preserveDesktopWeb ? 20 : layout.topBarLeft,
+              bottom: layout.nowFocusingBottom,
               maxWidth: 240,
               padding: 10,
               zIndex: 30,
@@ -347,11 +382,12 @@ export default function FocusRoomScreen() {
 
       <View
         testID="bottom-dock"
+        onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}
         style={[
           glass,
           {
             position: FIXED,
-            bottom: 20,
+            bottom: layout.dockBottom,
             alignSelf: "center",
             left: "50%",
             transform: [{ translateX: mobile ? -150 : -168 }],
@@ -375,7 +411,12 @@ export default function FocusRoomScreen() {
           onPress={() => setPopover((c) => toggleDockPopover(c, "tasks"))}
         />
         <View style={{ width: 1, height: 18, backgroundColor: COZY_DOCK_THEME.borderBronze }} />
-        <Pressable testID="master-mute" accessibilityLabel={room.mixer.masterMuted ? room.t("unmute") : room.t("masterMute")} onPress={room.toggleMute}>
+        <Pressable
+          testID="master-mute"
+          accessibilityLabel={room.mixer.masterMuted ? room.t("unmute") : room.t("masterMute")}
+          onPress={room.toggleMute}
+          style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+        >
           <SpeakerIcon muted={room.mixer.masterMuted} />
         </Pressable>
       </View>
@@ -388,7 +429,8 @@ export default function FocusRoomScreen() {
             glass,
             {
               position: FIXED,
-              bottom: 76,
+              bottom: layout.popoverBottom,
+              maxHeight: layout.popoverMaxHeight,
               zIndex: 35,
               padding: 12,
               ...(mobile
@@ -418,6 +460,11 @@ export default function FocusRoomScreen() {
             </View>
           </View>
 
+          <ScrollView
+            style={{ maxHeight: Math.max(80, layout.popoverMaxHeight - 48) }}
+            nestedScrollEnabled
+            scrollEnabled={!layout.preserveDesktopWeb}
+          >
           {popover === "scenes"
             ? room.scenes.map((item) => {
                 const locked = isSceneLocked(room.entitlements, item);
@@ -559,6 +606,7 @@ export default function FocusRoomScreen() {
               {room.lockedSceneMessage}
             </Text>
           ) : null}
+          </ScrollView>
         </View>
       ) : null}
 
@@ -572,7 +620,7 @@ export default function FocusRoomScreen() {
               position: FIXED,
               left: mobile ? 12 : "50%",
               right: mobile ? 12 : undefined,
-              top: "30%",
+              top: Math.max(layout.topBarBottom + 12, Math.round(height * 0.3)),
               width: mobile ? undefined : 340,
               transform: mobile ? undefined : [{ translateX: -170 }],
               zIndex: 50,
@@ -802,7 +850,11 @@ function DockButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable testID={testID} onPress={onPress} style={{ paddingHorizontal: 6, paddingVertical: 4 }}>
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      style={{ minWidth: 44, minHeight: 44, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" }}
+    >
       <Text style={{ color: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary, fontSize: 12 }}>{label}</Text>
     </Pressable>
   );

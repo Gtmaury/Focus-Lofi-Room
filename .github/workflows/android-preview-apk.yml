@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android-preview:
@@ -173,6 +173,29 @@ jobs:
           path: focus-lofi-room-android-preview.apk
           retention-days: 14
           if-no-files-found: error
+
+      - name: Publish rolling Android preview release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK="focus-lofi-room-android-preview.apk"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/android-preview/${APK}"
+          NOTES="Rolling standalone Android preview APK for commit ${GITHUB_SHA}. Direct download: ${DOWNLOAD_URL}"
+          if gh release view android-preview >/dev/null 2>&1; then
+            gh release edit android-preview --title "Android Preview APK (Rolling)" --notes "$NOTES" --prerelease
+            gh release upload android-preview "$APK" --clobber
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/android-preview" -f sha="${GITHUB_SHA}" -F force=true
+          else
+            gh release create android-preview "$APK" --prerelease --target "${GITHUB_SHA}" --title "Android Preview APK (Rolling)" --notes "$NOTES"
+          fi
+          {
+            echo
+            echo "### Direct APK download"
+            echo
+            echo "- ${DOWNLOAD_URL}"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Write build summary
         run: |

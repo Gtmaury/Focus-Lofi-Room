@@ -90,8 +90,8 @@ npx eas-cli build --platform android --profile production
 
 Every push to `main` or `cursor/focus-lofi-room-mvp-d6d9`, and any manual run of **Android preview APK**, builds a standalone installable APK in GitHub Actions. No `EXPO_TOKEN` is required.
 
-1. Open the repository **Actions** tab and select the latest **Android preview APK** run.
-2. Download the `focus-lofi-room-android-preview` artifact. It contains `focus-lofi-room-android-preview.apk`.
+1. Download the rolling pre-release APK directly: [focus-lofi-room-android-preview.apk](https://github.com/Gtmaury/Focus-Lofi-Room/releases/download/android-preview/focus-lofi-room-android-preview.apk). This link always points at the latest successful preview build and does not require a GitHub login or unzip step.
+2. Or open the repository **Actions** tab, select the latest **Android preview APK** run, and download the `focus-lofi-room-android-preview` artifact.
 3. Install that APK on a device such as a Samsung Galaxy A16. The release build bundles the JavaScript, so Metro does not need to be running.
 
 To auto-update an Appetize.io preview after each successful APK build, do this once:

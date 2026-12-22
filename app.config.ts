@@ -56,6 +56,13 @@ const config: ExpoConfig = {
     ],
     "expo-asset",
     [
+      "expo-navigation-bar",
+      {
+        style: "light",
+        enforceContrast: false,
+      },
+    ],
+    [
       "expo-notifications",
       {
         sounds: [],

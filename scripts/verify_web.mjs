@@ -161,6 +161,33 @@ async function runViewport(browser, viewport, label) {
   await page.getByTestId("popover-close").click();
   await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
 
+  const topBarBox = await page.getByTestId("top-bar").boundingBox();
+  const dockBox = await page.getByTestId("bottom-dock").boundingBox();
+  if (!topBarBox || !dockBox) throw new Error(`${label}: missing top bar or dock`);
+  if (topBarBox.x < 0 || topBarBox.x + topBarBox.width > viewport.width + 1) {
+    throw new Error(`${label}: top bar clips horizontally`);
+  }
+  for (const id of ["dock-scenes", "dock-mixer", "dock-tasks", "master-mute"]) {
+    const box = await page.getByTestId(id).boundingBox();
+    if (!box || box.height < 44 || box.width < 44) {
+      throw new Error(`${label}: ${id} tap target is ${box ? `${box.width}x${box.height}` : "missing"}`);
+    }
+  }
+  for (const popoverId of ["scenes", "mixer", "tasks"]) {
+    await page.getByTestId(`dock-${popoverId}`).click();
+    await page.waitForSelector(`[data-testid='popover-${popoverId}']`);
+    const pop = await page.getByTestId(`popover-${popoverId}`).boundingBox();
+    if (!pop) throw new Error(`${label}: ${popoverId} popover missing`);
+    if (pop.y < topBarBox.y + topBarBox.height - 1) {
+      throw new Error(`${label}: ${popoverId} popover overlaps the top bar`);
+    }
+    if (pop.y + pop.height > dockBox.y + 1) {
+      throw new Error(`${label}: ${popoverId} popover overlaps the dock`);
+    }
+    await page.getByTestId("popover-close").click();
+    await page.waitForSelector(`[data-testid='popover-${popoverId}']`, { state: "detached" });
+  }
+
   await page.getByTestId("dock-mixer").click();
   await page.waitForSelector("[data-testid='popover-mixer']");
   await page.getByTestId("dock-tasks").click();
@@ -308,8 +335,17 @@ async function runViewport(browser, viewport, label) {
   await page.getByTestId("locale-es").click();
   await assertPresetButtons(page, label, "ES");
   const esText = await page.locator("body").innerText();
-  for (const word of ["Escenas", "Mezclador", "Tareas", "Apoyar"]) {
+  for (const word of ["Escenas", "Mezclador", "Tareas"]) {
     if (!esText.includes(word)) throw new Error(`${label}: missing Spanish label ${word}`);
+  }
+  if (viewport.width < 480) {
+    const supportLabel = await page.getByTestId("tip-button").getAttribute("aria-label");
+    const supportText = await page.getByTestId("tip-button").innerText();
+    if (supportLabel !== "Apoyar" && !supportText.includes("Apoyar") && supportText.trim() !== "♥") {
+      throw new Error(`${label}: compact Spanish support control missing`);
+    }
+  } else if (!esText.includes("Apoyar")) {
+    throw new Error(`${label}: missing Spanish label Apoyar`);
   }
   const scanlinesLabel = await page.getByTestId("scanlines-toggle").getAttribute("aria-label");
   if (scanlinesLabel !== "Líneas" && !esText.includes("Líneas")) {
@@ -371,6 +407,7 @@ try {
     ],
   };
   const mobile = await runViewport(browser, { width: 390, height: 844 }, "mobile_390x844");
+  const mobileWide = await runViewport(browser, { width: 412, height: 915 }, "mobile_412x915");
 
   const fallbackContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const fallbackPage = await fallbackContext.newPage();
@@ -422,7 +459,7 @@ try {
   }
   await reduced.close();
 
-  for (const view of [desktop, mobile]) {
+  for (const view of [desktop, mobile, mobileWide]) {
     const unexpectedNetwork = view.bucket.networkErrors.filter((item) => !item.includes("/test-audio/missing.wav"));
     if (view.bucket.consoleErrors.length || view.bucket.pageErrors.length || unexpectedNetwork.length) {
       throw new Error(`${view.label} errors: ${JSON.stringify(view.bucket)}`);
