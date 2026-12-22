@@ -85,3 +85,20 @@ npx eas-cli build --platform android --profile production
 ```
 
 `preview` builds an APK with tips enabled. `production` builds an AAB with `EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS="false"` so Play submission stays policy-safe until Google Play Billing is wired.
+
+## Android preview APK and Appetize.io
+
+Every push to `main` or `cursor/focus-lofi-room-mvp-d6d9`, and any manual run of **Android preview APK**, builds a standalone installable APK in GitHub Actions. No `EXPO_TOKEN` is required.
+
+1. Open the repository **Actions** tab and select the latest **Android preview APK** run.
+2. Download the `focus-lofi-room-android-preview` artifact. It contains `focus-lofi-room-android-preview.apk`.
+3. Install that APK on a device such as a Samsung Galaxy A16. The release build bundles the JavaScript, so Metro does not need to be running.
+
+To auto-update an Appetize.io preview after each successful APK build, do this once:
+
+1. In Appetize, open **Organization → API Token** and copy the token.
+2. In GitHub, open **Settings → Secrets and variables → Actions**.
+3. Add a repository secret named `APPETIZE_API_TOKEN`.
+4. Optional: after the first upload, copy the app `publicKey` and add a repository variable named `APPETIZE_PUBLIC_KEY` so later builds update that same Appetize app.
+
+If `APPETIZE_API_TOKEN` is unset, the APK artifact still uploads and the Appetize step is skipped. When the token is set, the workflow summary includes the preview link `https://appetize.io/app/<publicKey>`.
