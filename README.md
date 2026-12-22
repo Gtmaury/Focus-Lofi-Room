@@ -102,3 +102,11 @@ To auto-update an Appetize.io preview after each successful APK build, do this o
 4. Optional: after the first upload, copy the app `publicKey` and add a repository variable named `APPETIZE_PUBLIC_KEY` so later builds update that same Appetize app.
 
 If `APPETIZE_API_TOKEN` is unset, the APK artifact still uploads and the Appetize step is skipped. When the token is set, the workflow summary includes the preview link `https://appetize.io/app/<publicKey>`.
+
+The preview APK is built for `arm64-v8a` only so it stays under 50 MB. After a successful build, CI can also upsert that APK to the public Supabase Storage bucket `focus-lofi-releases`.
+
+Permanent public download URL:
+
+`https://lrpsifbgtszhohqokkfu.supabase.co/storage/v1/object/public/focus-lofi-releases/focus-lofi-room-android-preview.apk`
+
+To enable that upload, add a repository secret named `SUPABASE_SERVICE_ROLE_KEY` in **Settings → Secrets and variables → Actions**. Optionally add `SUPABASE_URL` if the project URL differs from `https://lrpsifbgtszhohqokkfu.supabase.co`. If `SUPABASE_SERVICE_ROLE_KEY` is unset, the GitHub artifact and rolling pre-release still publish, and the workflow notes that the Supabase upload was skipped.
