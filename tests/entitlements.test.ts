@@ -10,7 +10,14 @@ const proScene: SceneAsset = {
   tier: "pro",
   assetType: "static-image",
   source: 1,
-  accentColor: "#C9B6FF",
+  accentColor: "#7BD88F",
+  theme: {
+    accent: "#7BD88F",
+    accentBorder: "#7BD88F",
+    accentFill: "rgba(123, 216, 143, 0.18)",
+    glassTint: "rgba(16, 24, 18, 0.82)",
+    onAccent: "#1A1311",
+  },
 };
 
 describe("entitlement boundary", () => {

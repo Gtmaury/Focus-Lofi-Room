@@ -45,6 +45,7 @@ export const I18N = {
     sceneRainy: "Rainy Night Desk",
     sceneFireplace: "Cozy Fireplace Study",
     sceneCity: "Late-Night City Window",
+    sceneRainLoop: "Rainy Window Loop",
     sceneRooftop: "Starlit Rooftop",
     trackLofi: "Lofi Loop",
     trackRain: "Rain",
@@ -101,6 +102,7 @@ export const I18N = {
     sceneRainy: "Escritorio bajo la lluvia",
     sceneFireplace: "Estudio con chimenea",
     sceneCity: "Ventana nocturna a la ciudad",
+    sceneRainLoop: "Ventana de lluvia en bucle",
     sceneRooftop: "Azotea estrellada",
     trackLofi: "Loop Lofi",
     trackRain: "Lluvia",
@@ -134,6 +136,7 @@ export function sceneLabel(locale: Locale, sceneId: string): string {
     "rainy-night-desk": "sceneRainy",
     "cozy-fireplace-study": "sceneFireplace",
     "late-night-city-window": "sceneCity",
+    "rainy-window-loop": "sceneRainLoop",
     "starlit-rooftop": "sceneRooftop",
   };
   const key = map[sceneId];

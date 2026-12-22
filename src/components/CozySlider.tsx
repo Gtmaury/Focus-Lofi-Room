@@ -7,10 +7,12 @@ export function CozySlider({
   testID,
   value,
   onValueChange,
+  accent = COZY_DOCK_THEME.accentAmber,
 }: {
   testID: string;
   value: number;
   onValueChange: (value: number) => void;
+  accent?: string;
 }) {
   if (Platform.OS === "web") {
     const fill = Math.round(value * 100);
@@ -26,7 +28,7 @@ export function CozySlider({
           value={value}
           onChange={(event) => onValueChange(Number(event.currentTarget.value))}
           style={{
-            background: `linear-gradient(to right, ${COZY_DOCK_THEME.accentAmber} 0%, ${COZY_DOCK_THEME.accentAmber} ${fill}%, ${COZY_DOCK_THEME.trackInactive} ${fill}%, ${COZY_DOCK_THEME.trackInactive} 100%)`,
+            background: `linear-gradient(to right, ${accent} 0%, ${accent} ${fill}%, ${COZY_DOCK_THEME.trackInactive} ${fill}%, ${COZY_DOCK_THEME.trackInactive} 100%)`,
           }}
         />
       </View>
@@ -41,9 +43,9 @@ export function CozySlider({
       step={0.01}
       value={value}
       onValueChange={onValueChange}
-      minimumTrackTintColor={COZY_DOCK_THEME.accentAmber}
+      minimumTrackTintColor={accent}
       maximumTrackTintColor={COZY_DOCK_THEME.trackInactive}
-      thumbTintColor={COZY_DOCK_THEME.accentAmber}
+      thumbTintColor={accent}
     />
   );
 }

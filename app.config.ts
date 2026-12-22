@@ -15,7 +15,7 @@ const config: ExpoConfig = {
   android: {
     package: "com.gtmaury.focuslofiroom",
     adaptiveIcon: {
-      backgroundColor: "#0A061F",
+      backgroundColor: "#190F0D",
       foregroundImage: "./assets/adaptive-icon.png",
     },
     permissions: [
@@ -38,10 +38,11 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    "expo-video",
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#0A061F",
+        backgroundColor: "#190F0D",
         image: "./assets/splash-icon.png",
         imageWidth: 180,
       },

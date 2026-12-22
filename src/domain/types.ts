@@ -1,4 +1,7 @@
+import type { SceneTheme } from "@/theme/scenePalettes";
+
 export type AccessTier = "free" | "pro";
+export type SceneMediaType = "image" | "video";
 
 export interface SceneAsset {
   id: string;
@@ -9,6 +12,12 @@ export interface SceneAsset {
   source: number | string; // local require() asset or bundled URI
   webAsset?: string; // static web URL served from public/, e.g. /scenes/id.webp
   accentColor: string; // hex accent for subtle HUD tint
+  theme: SceneTheme;
+  mediaType?: SceneMediaType; // defaults to image for bundled stills
+  videoUrl?: string; // remote or static MP4/WebM; omitted from the APK when hosted remotely
+  videoSource?: number; // optional bundled looping clip for native playback
+  posterImage?: number | string; // instant first frame and offline fallback
+  cropScale?: number; // cover scale that trims corner watermarks
 }
 
 export type AudioTrackId = "lofi" | "rain" | "fireplace" | "keyboard";
