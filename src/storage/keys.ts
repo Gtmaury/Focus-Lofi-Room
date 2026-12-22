@@ -5,4 +5,6 @@ export const STORAGE_KEYS = {
   tasks: "focus-lofi:tasks",
   display: "focus-lofi:display",
   locale: "focus-lofi:locale",
+  tracksManifest: "focus-lofi:tracks-manifest",
+  music: "focus-lofi:music",
 } as const;

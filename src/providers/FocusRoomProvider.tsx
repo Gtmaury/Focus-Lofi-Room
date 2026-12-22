@@ -32,6 +32,8 @@ import {
 } from "@/domain/timer";
 import type { AudioTrackId, DailyTask, EntitlementState, MixerState, SceneAsset, TimerPreset, TimerState } from "@/domain/types";
 import { useMixerEngine } from "@/hooks/useMixerEngine";
+import { useMusicPlayer } from "@/hooks/useMusicPlayer";
+import type { MusicPlayerState, Track } from "@/types/audio";
 import { notifyPhaseComplete, requestNotificationPermission } from "@/notifications/pomodoroNotifications";
 import { DEFAULT_SCENE_ID, getSceneById, SceneManifest } from "@/scenes/SceneManifest";
 import { readJson, writeJson } from "@/storage/adapter";
@@ -71,6 +73,13 @@ interface FocusRoomContextValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: (key: I18nKey) => string;
+  music: MusicPlayerState;
+  currentTrack: Track | null;
+  trackCount: number;
+  toggleMusic: () => void;
+  nextTrack: () => void;
+  previousTrack: () => void;
+  toggleShuffle: () => void;
 }
 
 const FocusRoomContext = createContext<FocusRoomContextValue | null>(null);
@@ -91,6 +100,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   timerRef.current = timer;
 
   const { playChime } = useMixerEngine(mixer);
+  const musicPlayer = useMusicPlayer(mixer);
 
   useEffect(() => {
     let cancelled = false;
@@ -217,6 +227,13 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     locale,
     setLocale: setLocaleState,
     t: (key) => translate(locale, key),
+    music: musicPlayer.music,
+    currentTrack: musicPlayer.currentTrack,
+    trackCount: musicPlayer.trackCount,
+    toggleMusic: musicPlayer.togglePlay,
+    nextTrack: musicPlayer.next,
+    previousTrack: musicPlayer.previous,
+    toggleShuffle: musicPlayer.toggleShuffle,
   };
 
   return <FocusRoomContext.Provider value={value}>{children}</FocusRoomContext.Provider>;

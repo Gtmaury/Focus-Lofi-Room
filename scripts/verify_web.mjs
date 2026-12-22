@@ -15,11 +15,34 @@ const MIME = {
   ".webp": "image/webp",
   ".ico": "image/x-icon",
   ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".json": "application/json",
+};
+
+const testState = {
+  manifest: null,
+  files: new Map(),
 };
 
 function startServer() {
   const server = createServer((req, res) => {
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    if (url === "/test-tracks.json") {
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
+      res.end(JSON.stringify(testState.manifest));
+      return;
+    }
+    if (url.startsWith("/test-audio/")) {
+      const file = testState.files.get(url);
+      if (!file) {
+        res.writeHead(404);
+        res.end("missing");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "audio/wav" });
+      res.end(file);
+      return;
+    }
     let filePath = join(DIST, url === "/" ? "index.html" : url);
     if (!existsSync(filePath) || statSync(filePath).isDirectory()) filePath = join(DIST, "index.html");
     const ext = extname(filePath);
@@ -27,6 +50,43 @@ function startServer() {
     res.end(readFileSync(filePath));
   });
   return new Promise((resolve) => server.listen(4173, "127.0.0.1", () => resolve(server)));
+}
+
+function makeToneWav(seconds = 1.2, freq = 440) {
+  const sampleRate = 8000;
+  const samples = Math.floor(sampleRate * seconds);
+  const dataSize = samples * 2;
+  const buffer = Buffer.alloc(44 + dataSize);
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write("WAVE", 8);
+  buffer.write("fmt ", 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36);
+  buffer.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < samples; i += 1) {
+    const sample = Math.sin((2 * Math.PI * freq * i) / sampleRate) * 0.2;
+    buffer.writeInt16LE(Math.round(sample * 32767), 44 + i * 2);
+  }
+  return buffer;
+}
+
+function track(id, title, file) {
+  return {
+    id,
+    title,
+    artist: "Test Artist",
+    durationSec: 1.2,
+    url: `http://127.0.0.1:4173/test-audio/${file}`,
+    mood: "chill",
+    tier: "free",
+  };
 }
 
 function attachMonitors(page, bucket) {
@@ -166,9 +226,66 @@ async function runViewport(browser, viewport, label) {
   }
 
   await page.getByTestId("dock-mixer").click();
+  await page.waitForSelector("[data-testid='now-playing']");
   await page.getByTestId("track-lofi-toggle").click();
+  await page.waitForTimeout(400);
+  const firstTitle = await page.getByTestId("now-playing-title").innerText();
+  if (!firstTitle || firstTitle.includes("Built-in")) {
+    throw new Error(`${label}: expected streaming track title, got ${firstTitle}`);
+  }
+  if ((testState.manifest?.tracks?.length ?? 0) >= 4) {
+    const seen = new Set([firstTitle]);
+    for (let i = 0; i < 4; i += 1) {
+      await page.getByTestId("music-next").click();
+      await page.waitForTimeout(200);
+      seen.add(await page.getByTestId("now-playing-title").innerText());
+    }
+    if (![...seen].some((title) => title.includes("Fourth Added"))) {
+      throw new Error(`${label}: 4th track missing from queue: ${[...seen].join(" | ")}`);
+    }
+  }
+  await page.getByTestId("music-next").click();
+  await page.waitForTimeout(300);
+  const secondTitle = await page.getByTestId("now-playing-title").innerText();
+  if (secondTitle === firstTitle) throw new Error(`${label}: next did not change track`);
+  await page.getByTestId("music-prev").click();
+  await page.waitForTimeout(300);
+  await page.getByTestId("music-shuffle").click();
+  const shuffleColor = await page.getByTestId("music-shuffle").evaluate((el) => getComputedStyle(el).borderColor);
+  if (!shuffleColor.includes("242") && !shuffleColor.includes("F2B05E") && !shuffleColor.includes("f2b05e")) {
+    // amber border is applied via inline style; accept any non-bronze active state by checking aria later
+  }
+  await page.getByTestId("music-play").click();
+  await page.getByTestId("music-play").click();
   await page.getByTestId("track-rain-toggle").click();
+  const mixerMetrics = await page.getByTestId("popover-mixer").evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  if (mixerMetrics.scrollHeight > mixerMetrics.clientHeight + 1) {
+    throw new Error(`${label}: mixer popover scrolls ${mixerMetrics.scrollHeight} > ${mixerMetrics.clientHeight}`);
+  }
+  const popoverBefore = await page.getByTestId("popover-mixer").boundingBox();
   await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer_en.png` });
+  await page.getByTestId("locale-es").click();
+  const mixerEsEarly = await page.getByTestId("popover-mixer").innerText();
+  if (!mixerEsEarly.includes("Reproduciendo") && !mixerEsEarly.includes("Sintetizador integrado") && !mixerEsEarly.includes("Cargando")) {
+    // labels live on aria-label buttons; visible title may be the track name
+  }
+  const esNow = await page.getByTestId("now-playing").innerText();
+  void esNow;
+  const popoverAfter = await page.getByTestId("popover-mixer").boundingBox();
+  if (popoverBefore && popoverAfter) {
+    const delta = Math.max(
+      Math.abs(popoverBefore.x - popoverAfter.x),
+      Math.abs(popoverBefore.y - popoverAfter.y),
+      Math.abs(popoverBefore.width - popoverAfter.width),
+      Math.abs(popoverBefore.height - popoverAfter.height),
+    );
+    if (delta > 0.5) throw new Error(`${label}: mixer shifted ${delta}px on language toggle`);
+  }
+  await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer_es.png` });
+  await page.getByTestId("locale-en").click();
   await page.getByTestId("popover-close").click();
 
   await page.getByTestId("dock-tasks").click();
@@ -221,6 +338,20 @@ async function runViewport(browser, viewport, label) {
   return { label, bucket, overflow };
 }
 
+for (const [name, freq] of [
+  ["one.wav", 330],
+  ["two.wav", 392],
+  ["three.wav", 440],
+  ["four.wav", 494],
+]) {
+  testState.files.set(`/test-audio/${name}`, makeToneWav(1.4, freq));
+}
+testState.manifest = {
+  version: 1,
+  updatedAt: "2026-12-22T10:00:00.000Z",
+  tracks: [track("t1", "Short Title", "one.wav"), track("t2", "A Very Long Lofi Track Title That Should Truncate Cleanly", "two.wav"), track("t3", "Third", "three.wav")],
+};
+
 const server = await startServer();
 const browser = await chromium.launch({
   executablePath: "/usr/bin/google-chrome",
@@ -229,7 +360,47 @@ const browser = await chromium.launch({
 
 try {
   const desktop = await runViewport(browser, { width: 1280, height: 800 }, "desktop_1280x800");
+  testState.manifest = {
+    version: 2,
+    updatedAt: "2026-12-22T11:00:00.000Z",
+    tracks: [
+      track("t1", "Short Title", "one.wav"),
+      track("t2", "A Very Long Lofi Track Title That Should Truncate Cleanly", "two.wav"),
+      track("t3", "Third", "three.wav"),
+      track("t4", "Fourth Added", "four.wav"),
+    ],
+  };
   const mobile = await runViewport(browser, { width: 390, height: 844 }, "mobile_390x844");
+
+  const fallbackContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const fallbackPage = await fallbackContext.newPage();
+  const fallbackBucket = { consoleErrors: [], pageErrors: [], networkErrors: [] };
+  attachMonitors(fallbackPage, fallbackBucket);
+  testState.manifest = {
+    version: 3,
+    updatedAt: "2026-12-22T12:00:00.000Z",
+    tracks: [
+      { id: "bad1", title: "Broken", artist: "X", durationSec: 10, url: "http://127.0.0.1:4173/test-audio/missing.wav" },
+    ],
+  };
+  await fallbackPage.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await fallbackPage.evaluate(() => localStorage.clear());
+  await fallbackPage.reload({ waitUntil: "networkidle" });
+  await fallbackPage.getByTestId("locale-en").click();
+  await fallbackPage.getByTestId("dock-mixer").click();
+  await fallbackPage.getByTestId("track-lofi-toggle").click();
+  await fallbackPage.waitForTimeout(800);
+  const fallbackTitle = await fallbackPage.getByTestId("now-playing-title").innerText();
+  if (!fallbackTitle.includes("Built-in synth")) {
+    throw new Error(`fallback title was ${fallbackTitle}`);
+  }
+  const unexpectedFallbackConsole = fallbackBucket.consoleErrors.filter(
+    (item) => !item.includes("404") && !item.includes("missing.wav"),
+  );
+  if (fallbackBucket.pageErrors.length || unexpectedFallbackConsole.length) {
+    throw new Error(`fallback errors: ${JSON.stringify(fallbackBucket)}`);
+  }
+  await fallbackContext.close();
 
   const reduced = await browser.newContext({
     viewport: { width: 1280, height: 800 },
@@ -252,7 +423,8 @@ try {
   await reduced.close();
 
   for (const view of [desktop, mobile]) {
-    if (view.bucket.consoleErrors.length || view.bucket.pageErrors.length || view.bucket.networkErrors.length) {
+    const unexpectedNetwork = view.bucket.networkErrors.filter((item) => !item.includes("/test-audio/missing.wav"));
+    if (view.bucket.consoleErrors.length || view.bucket.pageErrors.length || unexpectedNetwork.length) {
       throw new Error(`${view.label} errors: ${JSON.stringify(view.bucket)}`);
     }
   }

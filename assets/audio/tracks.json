@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-22T00:00:00.000Z",
+  "tracks": [
+    {
+      "id": "placeholder-rainy-desk",
+      "title": "Rainy Desk Sketch",
+      "artist": "Focus Lofi",
+      "durationSec": 0,
+      "url": "",
+      "mood": "rainy",
+      "tier": "free"
+    },
+    {
+      "id": "placeholder-night-window",
+      "title": "Night Window Sketch",
+      "artist": "Focus Lofi",
+      "durationSec": 0,
+      "url": "",
+      "mood": "night-city",
+      "tier": "free"
+    }
+  ]
+}

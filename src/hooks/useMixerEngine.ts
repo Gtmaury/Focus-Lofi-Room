@@ -30,6 +30,7 @@ export function useMixerEngine(mixer: MixerState) {
       }
 
       for (const track of AudioTrackManifest) {
+        if (track.id === "lofi") continue; // streaming player + synth fallback own the lofi layer
         try {
           const player = createAudioPlayer(track.source);
           player.loop = true;
@@ -68,6 +69,7 @@ export function useMixerEngine(mixer: MixerState) {
     const audible = anyTrackAudible(mixer);
 
     for (const id of AUDIO_TRACK_IDS) {
+      if (id === "lofi") continue;
       const volume = effectiveVolume(mixer, id);
       const player = players.current[id];
       if (player) {

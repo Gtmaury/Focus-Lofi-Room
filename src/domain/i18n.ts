@@ -48,6 +48,12 @@ export const I18N = {
     trackRain: "Rain",
     trackFireplace: "Fireplace",
     trackKeyboard: "Mechanical Keyboard",
+    nowPlaying: "Now playing",
+    previousTrack: "Previous track",
+    nextTrack: "Next track",
+    shuffle: "Shuffle",
+    builtInSynth: "Built-in synth",
+    loadingTrack: "Loading track…",
   },
   es: {
     wordmark: "FOCUS LOFI",
@@ -96,6 +102,12 @@ export const I18N = {
     trackRain: "Lluvia",
     trackFireplace: "Chimenea",
     trackKeyboard: "Teclado mecánico",
+    nowPlaying: "Reproduciendo",
+    previousTrack: "Pista anterior",
+    nextTrack: "Siguiente pista",
+    shuffle: "Aleatorio",
+    builtInSynth: "Sintetizador integrado",
+    loadingTrack: "Cargando pista…",
   },
 } as const;
 

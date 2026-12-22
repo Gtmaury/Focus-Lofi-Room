@@ -50,6 +50,12 @@ Web static output lands in `dist/` and can be deployed with the included `vercel
 
 The scene picker reads `SceneManifest` directly, so no UI component changes are required.
 
+## Update the lofi playlist
+
+1. Host MP3 tracks and a `tracks.json` manifest on Cloudflare R2 or Supabase Storage.
+2. Set `EXPO_PUBLIC_TRACKS_MANIFEST_URL` to that manifest.
+3. Keep `assets/audio/tracks.json` as the bundled fallback. Empty or unplayable URLs fall back to the built-in synth loop.
+
 ## Add or replace an audio track
 
 1. Drop a seamless loop into `assets/audio/`.
@@ -67,6 +73,7 @@ See `.env.example`.
 | `EXPO_PUBLIC_KOFI_URL` | Optional Ko-fi URL |
 | `EXPO_PUBLIC_BMC_URL` | Optional Buy Me a Coffee URL |
 | `EXPO_PUBLIC_SOL_TIP_ADDRESS` | Optional USDT-SOL tip address with one-click copy |
+| `EXPO_PUBLIC_TRACKS_MANIFEST_URL` | Optional remote `tracks.json` for the streaming lofi playlist |
 
 ## Android / EAS
 

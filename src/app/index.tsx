@@ -445,11 +445,12 @@ export default function FocusRoomScreen() {
               })
             : null}
 
+          {popover === "mixer" ? <NowPlayingStrip /> : null}
           {popover === "mixer"
             ? AudioTrackManifest.map((track) => {
                 const state = room.mixer.tracks[track.id];
                 return (
-                  <View key={track.id} style={{ marginBottom: 8 }}>
+                  <View key={track.id} style={{ marginBottom: 4 }}>
                     <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                       <Pressable testID={`track-${track.id}-toggle`} onPress={() => room.toggleTrack(track.id)}>
                         <Text style={{ color: COZY_DOCK_THEME.textPrimary }}>
@@ -611,6 +612,113 @@ export default function FocusRoomScreen() {
         </View>
       ) : null}
     </View>
+  );
+}
+
+function NowPlayingStrip() {
+  const room = useFocusRoom();
+  const status = room.music.status;
+  const title =
+    status === "fallback"
+      ? room.t("builtInSynth")
+      : status === "loading"
+        ? room.t("loadingTrack")
+        : room.currentTrack?.title ?? room.t("builtInSynth");
+  const subtitle =
+    status === "fallback" || !room.currentTrack
+      ? room.t("nowPlaying")
+      : room.currentTrack.artist;
+  const playing = status === "playing" || status === "fallback";
+
+  return (
+    <View
+      testID="now-playing"
+      style={{
+        height: 44,
+        marginBottom: 8,
+        paddingHorizontal: 8,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: COZY_DOCK_THEME.borderBronze,
+        backgroundColor: "rgba(27, 21, 18, 0.88)",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+      }}
+    >
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text
+          testID="now-playing-title"
+          numberOfLines={1}
+          style={{
+            color: COZY_DOCK_THEME.textPrimary,
+            fontSize: 12,
+            overflow: "hidden",
+          }}
+        >
+          {title}
+        </Text>
+        <Text numberOfLines={1} style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 10 }}>
+          {subtitle}
+        </Text>
+      </View>
+      <PlayerIcon
+        testID="music-prev"
+        label={room.t("previousTrack")}
+        glyph="⏮"
+        onPress={room.previousTrack}
+      />
+      <PlayerIcon
+        testID="music-play"
+        label={playing ? room.t("pause") : room.t("start")}
+        glyph={playing ? "❚❚" : "▶"}
+        onPress={() => {
+          if (!room.mixer.tracks.lofi.enabled) room.toggleTrack("lofi");
+          else room.toggleMusic();
+        }}
+      />
+      <PlayerIcon testID="music-next" label={room.t("nextTrack")} glyph="⏭" onPress={room.nextTrack} />
+      <PlayerIcon
+        testID="music-shuffle"
+        label={room.t("shuffle")}
+        glyph="⇄"
+        active={room.music.shuffle}
+        onPress={room.toggleShuffle}
+      />
+    </View>
+  );
+}
+
+function PlayerIcon({
+  testID,
+  label,
+  glyph,
+  onPress,
+  active = false,
+}: {
+  testID: string;
+  label: string;
+  glyph: string;
+  onPress: () => void;
+  active?: boolean;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{
+        width: 28,
+        height: 28,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 1,
+        borderColor: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.borderBronze,
+      }}
+    >
+      <Text style={{ color: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary, fontSize: 12 }}>{glyph}</Text>
+    </Pressable>
   );
 }
 
