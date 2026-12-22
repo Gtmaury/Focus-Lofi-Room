@@ -1,5 +1,5 @@
-export const TOP_BAR_HEIGHT = 36;
-export const DOCK_HEIGHT = 60;
+export const TOP_BAR_HEIGHT = 44;
+export const DOCK_HEIGHT = 74;
 export const OVERLAY_GAP = 12;
 export const DESKTOP_WEB_MIN_WIDTH = 768;
 

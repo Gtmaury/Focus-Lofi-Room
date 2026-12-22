@@ -7,6 +7,12 @@ const DIST = new URL("../dist", import.meta.url).pathname;
 const ARTIFACTS = "/opt/cursor/artifacts";
 mkdirSync(ARTIFACTS, { recursive: true });
 
+async function setLocale(page, code) {
+  const toggle = page.getByTestId("locale-toggle");
+  const current = (await toggle.innerText()).trim().toLowerCase();
+  if (current !== code) await toggle.click();
+}
+
 const MIME = {
   ".html": "text/html",
   ".js": "application/javascript",
@@ -110,7 +116,7 @@ function shift(a, b) {
 }
 
 async function assertTopBarFits(page, label, locale) {
-  const ids = ["wordmark", "locale-en", "locale-es", "crt-toggle", "scanlines-toggle", "tip-button"];
+  const ids = ["wordmark", "locale-toggle", "crt-toggle", "scanlines-toggle", "tip-button"];
   for (const id of ids) {
     const control = page.getByTestId(id);
     if ((await control.count()) === 0) continue;
@@ -128,10 +134,12 @@ async function assertTopBarFits(page, label, locale) {
   }
   const mute = page.getByTestId("mute-icon");
   const unmuted = await mute.evaluate((el) => el.getAttribute("data-color") || el.dataset.color);
-  if (unmuted !== "#F5ECE2") throw new Error(`${label} ${locale}: unmuted icon color ${unmuted}`);
+  if (unmuted !== "#F2B05E") throw new Error(`${label} ${locale}: unmuted icon color ${unmuted}`);
   await page.getByTestId("master-mute").click();
   const muted = await mute.evaluate((el) => el.getAttribute("data-color") || el.dataset.color);
-  if (muted !== "#F2B05E") throw new Error(`${label} ${locale}: muted icon color ${muted}`);
+  const mutedFlag = await mute.evaluate((el) => el.getAttribute("data-muted") || el.dataset.muted);
+  if (mutedFlag !== "true") throw new Error(`${label} ${locale}: mute icon did not switch to muted`);
+  if (muted === unmuted) throw new Error(`${label} ${locale}: muted icon color stayed ${muted}`);
   await page.getByTestId("master-mute").click();
 }
 
@@ -141,7 +149,7 @@ async function assertPresetButtons(page, label, locale) {
       const rect = el.getBoundingClientRect();
       return { height: rect.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, text: el.textContent };
     });
-    if (metrics.height > 34) {
+    if (metrics.height > 48) {
       throw new Error(`${label} ${locale}: ${id} wrapped (height ${metrics.height}, text ${metrics.text})`);
     }
     if (metrics.scrollWidth > metrics.clientWidth + 1) {
@@ -159,14 +167,14 @@ async function runViewport(browser, viewport, label) {
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForSelector("[data-testid='focus-room']");
-  await page.getByTestId("locale-en").click();
+  await setLocale(page, "en");
   await page.waitForTimeout(200);
   await assertPresetButtons(page, label, "EN");
   await assertTopBarFits(page, label, "EN");
-  await page.getByTestId("locale-es").click();
+  await setLocale(page, "es");
   await page.waitForTimeout(150);
   await assertTopBarFits(page, label, "ES");
-  await page.getByTestId("locale-en").click();
+  await setLocale(page, "en");
   await page.waitForTimeout(150);
   if (viewport.width < 768) {
     const wordmark = await page.getByTestId("wordmark").innerText();
@@ -326,7 +334,7 @@ async function runViewport(browser, viewport, label) {
   }
   const popoverBefore = await page.getByTestId("popover-mixer").boundingBox();
   await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer_en.png` });
-  await page.getByTestId("locale-es").click();
+  await setLocale(page, "es");
   const mixerEsEarly = await page.getByTestId("popover-mixer").innerText();
   if (!mixerEsEarly.includes("Reproduciendo") && !mixerEsEarly.includes("Sintetizador integrado") && !mixerEsEarly.includes("Cargando")) {
     // labels live on aria-label buttons; visible title may be the track name
@@ -344,7 +352,7 @@ async function runViewport(browser, viewport, label) {
     if (delta > 0.5) throw new Error(`${label}: mixer shifted ${delta}px on language toggle`);
   }
   await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer_es.png` });
-  await page.getByTestId("locale-en").click();
+  await setLocale(page, "en");
   await page.getByTestId("popover-close").click();
 
   await page.getByTestId("dock-tasks").click();
@@ -364,19 +372,13 @@ async function runViewport(browser, viewport, label) {
   await deletes.nth(2).click();
   await page.getByTestId("popover-close").click();
 
-  await page.getByTestId("locale-es").click();
+  await setLocale(page, "es");
   await assertPresetButtons(page, label, "ES");
   const esText = await page.locator("body").innerText();
-  for (const word of ["Escenas", "Mezclador", "Tareas"]) {
+  for (const word of ["Escenas", "Mezcla", "Tareas", "Silencio"]) {
     if (!esText.includes(word)) throw new Error(`${label}: missing Spanish label ${word}`);
   }
-  if (viewport.width < 480) {
-    const supportLabel = await page.getByTestId("tip-button").getAttribute("aria-label");
-    const supportText = await page.getByTestId("tip-button").innerText();
-    if (supportLabel !== "Apoyar" && !supportText.includes("Apoyar") && supportText.trim() !== "♥") {
-      throw new Error(`${label}: compact Spanish support control missing`);
-    }
-  } else if (!esText.includes("Apoyar")) {
+  if (viewport.width >= 768 && (await page.getByTestId("tip-button").count()) && !esText.includes("Apoyar")) {
     throw new Error(`${label}: missing Spanish label Apoyar`);
   }
   const scanlinesLabel = await page.getByTestId("scanlines-toggle").getAttribute("aria-label");
@@ -390,11 +392,11 @@ async function runViewport(browser, viewport, label) {
   }
   await page.screenshot({ path: `${ARTIFACTS}/${label}_es.png` });
   await page.reload({ waitUntil: "networkidle" });
-  const persisted = await page.getByTestId("locale-es").evaluate((el) => getComputedStyle(el).color);
-  void persisted;
+  const persisted = (await page.getByTestId("locale-toggle").innerText()).trim();
+  if (persisted !== "ES") throw new Error(`${label}: Spanish locale did not persist, toggle shows ${persisted}`);
   const afterReload = await page.locator("body").innerText();
   if (!afterReload.includes("Escenas")) throw new Error(`${label}: Spanish did not persist`);
-  await page.getByTestId("locale-en").click();
+  await setLocale(page, "en");
 
   const motion = await page.evaluate(() => {
     const pop = getComputedStyle(document.documentElement);
@@ -456,7 +458,7 @@ try {
   await fallbackPage.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
   await fallbackPage.evaluate(() => localStorage.clear());
   await fallbackPage.reload({ waitUntil: "networkidle" });
-  await fallbackPage.getByTestId("locale-en").click();
+  await setLocale(fallbackPage, "en");
   await fallbackPage.getByTestId("dock-mixer").click();
   await fallbackPage.getByTestId("track-lofi-toggle").click();
   await fallbackPage.waitForTimeout(800);

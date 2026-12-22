@@ -1,14 +1,16 @@
 export const COZY_DOCK_THEME = {
-  glassBg: "rgba(27, 21, 18, 0.78)",
-  glassBgElevated: "rgba(27, 21, 18, 0.88)",
-  borderBronze: "#4A3728",
-  borderActive: "rgba(242, 176, 94, 0.65)",
+  glassBg: "rgba(26, 19, 17, 0.82)",
+  glassBgElevated: "rgba(26, 19, 17, 0.88)",
+  borderBronze: "rgba(245, 236, 226, 0.10)",
+  borderActive: "#F2B05E",
   accentAmber: "#F2B05E",
   accentAmberHover: "#E09B45",
+  accentAmberDeep: "#B87A32",
   textPrimary: "#F5ECE2",
   textMuted: "#B8A694",
-  trackInactive: "#3A2C23",
+  trackInactive: "rgba(26, 19, 17, 0.92)",
   vignetteEdge: "rgba(18, 13, 10, 0.28)",
+  espresso: "#1A1311",
 } as const;
 
 export const COZY_THEME = {

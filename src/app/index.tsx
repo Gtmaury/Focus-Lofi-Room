@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, StatusBar, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, StatusBar, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CozySlider } from "@/components/CozySlider";
@@ -14,8 +14,8 @@ import { useFocusRoom } from "@/providers/FocusRoomProvider";
 import { shouldShowTipButton, visibleTipOptions } from "@/domain/tips";
 import { computeOverlayLayout } from "@/domain/safeAreaLayout";
 import { COZY_DOCK_THEME } from "@/theme/tokens";
+import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { Linking } from "react-native";
 
 const FIXED = "absolute" as const;
 
@@ -25,8 +25,8 @@ export default function FocusRoomScreen() {
   const insets = useSafeAreaInsets();
   const [mobile, setMobile] = useState(false);
   const [compactTopBar, setCompactTopBar] = useState(false);
-  const [topBarHeight, setTopBarHeight] = useState(36);
-  const [dockHeight, setDockHeight] = useState(60);
+  const [topBarHeight, setTopBarHeight] = useState(44);
+  const [dockHeight, setDockHeight] = useState(74);
   const [layoutReady, setLayoutReady] = useState(Platform.OS !== "web");
 
   useEffect(() => {
@@ -76,7 +76,7 @@ export default function FocusRoomScreen() {
       backgroundColor: COZY_DOCK_THEME.glassBg,
       borderWidth: 1,
       borderColor: COZY_DOCK_THEME.borderBronze,
-      borderRadius: 12,
+      borderRadius: 24,
       ...(Platform.OS === "web"
         ? ({ backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" } as object)
         : null),
@@ -122,8 +122,8 @@ export default function FocusRoomScreen() {
         style={{
           position: FIXED,
           top: layout.topBarTop,
-          left: layout.topBarLeft,
-          right: layout.topBarRight,
+          left: mobile ? Math.max(layout.topBarLeft, 16) : layout.topBarLeft,
+          right: mobile ? Math.max(layout.topBarRight, 16) : layout.topBarRight,
           zIndex: 30,
           flexDirection: "row",
           alignItems: "center",
@@ -131,11 +131,22 @@ export default function FocusRoomScreen() {
           gap: compactTopBar ? 6 : 8,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          <View
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 8,
+              backgroundColor: COZY_DOCK_THEME.accentAmber,
+              shadowColor: COZY_DOCK_THEME.accentAmber,
+              shadowOpacity: 0.9,
+              shadowRadius: 6,
+            }}
+          />
           <Text
             testID="wordmark"
             numberOfLines={1}
-            style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", letterSpacing: 1, fontSize: 14, flexShrink: 0 }}
+            style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", letterSpacing: 1.5, fontSize: 14, flexShrink: 0 }}
           >
             {room.t("wordmark")}
           </Text>
@@ -149,52 +160,32 @@ export default function FocusRoomScreen() {
             </Text>
           )}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          <View style={[glass, { flexDirection: "row", borderRadius: 999, overflow: "hidden" }]}>
-            {(["en", "es"] as const).map((code) => (
-              <Pressable
-                key={code}
-                testID={`locale-${code}`}
-                onPress={() => room.setLocale(code)}
-                style={{
-                  minWidth: 36,
-                  paddingHorizontal: 8,
-                  paddingVertical: 6,
-                  backgroundColor: room.locale === code ? "rgba(242,176,94,0.18)" : "transparent",
-                }}
-              >
-                <Text
-                  style={{
-                    color: room.locale === code ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted,
-                    fontWeight: "700",
-                    fontSize: 11,
-                    textAlign: "center",
-                  }}
-                >
-                  {code.toUpperCase()}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Pill
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          <Pressable
+            testID="locale-toggle"
+            accessibilityLabel={room.locale === "en" ? "ES" : "EN"}
+            onPress={() => room.setLocale(room.locale === "en" ? "es" : "en")}
+            style={[glass, { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }]}
+          >
+            <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", fontSize: 12 }}>
+              {room.locale.toUpperCase()}
+            </Text>
+          </Pressable>
+          <IconToggle
             testID="crt-toggle"
-            label={compactTopBar ? "▣" : room.t("crt")}
             accessibilityLabel={room.t("crt")}
             active={room.display.crt}
             onPress={room.toggleCrtPref}
-            icon={compactTopBar ? undefined : "▣"}
-            compact={compactTopBar}
+            icon="tv-outline"
           />
-          <Pill
+          <IconToggle
             testID="scanlines-toggle"
-            label={compactTopBar ? "≡" : room.t("scanlines")}
             accessibilityLabel={room.t("scanlines")}
             active={room.display.scanlines}
             onPress={room.toggleScanlinesPref}
-            icon={compactTopBar ? undefined : "≡"}
-            compact={compactTopBar}
+            icon="scanlines"
           />
-          {shouldShowTipButton(room.tipConfig) ? (
+          {Platform.OS === "web" && !mobile && shouldShowTipButton(room.tipConfig) ? (
             <Pressable
               testID="tip-button"
               accessibilityLabel={room.t("support")}
@@ -202,14 +193,9 @@ export default function FocusRoomScreen() {
                 setPopover(null);
                 setSupportOpen(true);
               }}
-              style={[
-                glass,
-                compactTopBar
-                  ? { width: 36, height: 36, paddingHorizontal: 0, alignItems: "center", justifyContent: "center", borderRadius: 999 }
-                  : pillStyle,
-              ]}
+              style={[glass, pillStyle, { minHeight: 44, justifyContent: "center" }]}
             >
-              <Text style={pillText}>{compactTopBar ? "♥" : `♥ ${room.t("support")}`}</Text>
+              <Text style={pillText}>♥ {room.t("support")}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -220,89 +206,108 @@ export default function FocusRoomScreen() {
         style={{
           position: FIXED,
           top: layout.pomodoroTop,
-          left: layout.preserveDesktopWeb ? 20 : layout.topBarLeft,
-          width: mobile ? Math.min(256, width - layout.topBarLeft - layout.topBarRight) : 256,
+          left: mobile ? 16 : 20,
+          right: mobile ? 16 : undefined,
+          width: mobile ? undefined : 370,
           zIndex: 30,
         }}
       >
         {timerCollapsed ? (
-          <View testID="pomodoro-collapsed" style={[glass, { flexDirection: "row", alignItems: "center", padding: 10, gap: 8 }]}>
-            <Text testID="timer-display" style={timerDigits}>
+          <View testID="pomodoro-collapsed" style={[glass, { flexDirection: "row", alignItems: "center", padding: 12, gap: 10, borderRadius: 24 }]}>
+            <Text testID="timer-display" style={[timerDigits, { fontSize: 28, flex: 1 }]}>
               {formatTimerDisplay(room.displayMs)}
             </Text>
             <Pressable
               testID={room.timer.status === "running" ? "timer-pause" : "timer-start"}
               onPress={room.timer.status === "running" ? room.pause : room.start}
-              style={primaryBtn}
+              style={[primaryBtn, { width: 50, height: 50 }]}
             >
-              <Text style={primaryBtnText}>{room.timer.status === "running" ? "❚❚" : "▶"}</Text>
+              <Ionicons name={room.timer.status === "running" ? "pause" : "play"} size={18} color={COZY_DOCK_THEME.espresso} />
             </Pressable>
-            <Pressable testID="timer-expand" accessibilityLabel={room.t("expandTimer")} onPress={() => setTimerCollapsed(false)}>
-              <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontSize: 16 }}>⌃</Text>
+            <Pressable
+              testID="timer-expand"
+              accessibilityLabel={room.t("expandTimer")}
+              onPress={() => setTimerCollapsed(false)}
+              style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontSize: 18 }}>⌃</Text>
             </Pressable>
           </View>
         ) : (
-          <View testID="pomodoro-expanded" style={[glass, { padding: 12 }]}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <View
-                  className={room.timer.status === "running" && !reducedMotion ? "timer-dot-pulse" : undefined}
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: 7,
-                    backgroundColor: room.timer.status === "running" ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted,
-                  }}
-                />
-                <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 11, letterSpacing: 1 }}>
+          <View testID="pomodoro-expanded" style={[glass, { padding: 18, borderRadius: 24 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: "rgba(242, 176, 94, 0.12)",
+                }}
+              >
+                <Ionicons name="flame" size={14} color={COZY_DOCK_THEME.accentAmber} />
+                <Text style={{ color: COZY_DOCK_THEME.accentAmber, fontSize: 11, letterSpacing: 1, fontWeight: "700" }}>
                   {room.timer.phase === "focus" ? room.t("focus") : room.t("break")} · {room.timer.completedFocusSessions}{" "}
                   {room.t("done")}
                 </Text>
               </View>
-              <Pressable testID="timer-collapse" accessibilityLabel={room.t("collapseTimer")} onPress={() => setTimerCollapsed(true)}>
-                <Text style={{ color: "#E2D4C5", fontSize: 18 }}>–</Text>
+              <Pressable
+                testID="timer-collapse"
+                accessibilityLabel={room.t("collapseTimer")}
+                onPress={() => setTimerCollapsed(true)}
+                style={{ position: "absolute", right: 0, width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
+              >
+                <Text style={{ color: "#E2D4C5", fontSize: 22 }}>–</Text>
               </Pressable>
             </View>
-            <Text testID="timer-display" style={[timerDigits, { textAlign: "center", marginTop: 6 }]}>
+            <Text testID="timer-display" style={[timerDigits, { textAlign: "center", marginTop: 8, fontSize: mobile ? 60 : 56 }]}>
               {formatTimerDisplay(room.displayMs)}
             </Text>
             <View
               style={{
-                marginTop: 10,
+                marginTop: 12,
                 flexDirection: "row",
                 backgroundColor: COZY_DOCK_THEME.trackInactive,
-                borderRadius: 10,
+                borderRadius: 999,
                 padding: 3,
-                gap: 3,
+                height: 46,
+                gap: 4,
               }}
             >
-              {(["25/5", "50/10", "custom"] as const).map((preset) => (
-                <Pressable
-                  key={preset}
-                  testID={`preset-${preset.replace("/", "-")}`}
-                  onPress={() => room.setPreset(preset)}
-                  style={{
-                    flexGrow: preset === "custom" ? 1 : 0,
-                    flexShrink: 0,
-                    paddingVertical: 6,
-                    paddingHorizontal: preset === "custom" ? 6 : 8,
-                    borderRadius: 8,
-                    backgroundColor: room.timer.preset === preset ? "rgba(242,176,94,0.18)" : "transparent",
-                  }}
-                >
-                  <Text
-                    numberOfLines={1}
-                    className="preset-label"
+              {(["25/5", "50/10", "custom"] as const).map((preset) => {
+                const active = room.timer.preset === preset;
+                return (
+                  <Pressable
+                    key={preset}
+                    testID={`preset-${preset.replace("/", "-")}`}
+                    onPress={() => room.setPreset(preset)}
                     style={{
-                      textAlign: "center",
-                      color: room.timer.preset === preset ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted,
-                      fontSize: 11,
+                      flex: 1,
+                      borderRadius: 999,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderWidth: 1,
+                      borderColor: active ? COZY_DOCK_THEME.accentAmber : "transparent",
+                      backgroundColor: active ? "rgba(242,176,94,0.18)" : "transparent",
                     }}
                   >
-                    {preset === "custom" ? room.t("custom") : preset}
-                  </Text>
-                </Pressable>
-              ))}
+                    <Text
+                      numberOfLines={1}
+                      className="preset-label"
+                      style={{
+                        textAlign: "center",
+                        color: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted,
+                        fontSize: 12,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {preset === "custom" ? room.t("custom") : preset}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
             {room.timer.preset === "custom" ? (
               <View style={{ marginTop: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
@@ -330,12 +335,17 @@ export default function FocusRoomScreen() {
                 </Pressable>
               </View>
             ) : null}
-            <View style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ marginTop: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Pressable
                 testID={room.timer.status === "running" ? "timer-pause" : "timer-start"}
                 onPress={room.timer.status === "running" ? room.pause : room.start}
-                style={[primaryBtn, { flex: 1 }]}
+                style={[primaryBtn, { flex: 1, height: 50, borderRadius: 16, flexDirection: "row", gap: 8 }]}
               >
+                <Ionicons
+                  name={room.timer.status === "running" ? "pause" : "play"}
+                  size={18}
+                  color={COZY_DOCK_THEME.espresso}
+                />
                 <Text style={primaryBtnText}>
                   {room.timer.status === "running"
                     ? room.t("pause")
@@ -345,10 +355,10 @@ export default function FocusRoomScreen() {
                 </Text>
               </Pressable>
               <Pressable testID="timer-reset" accessibilityLabel={room.t("reset")} onPress={room.reset} style={iconBtn}>
-                <Text style={{ color: COZY_DOCK_THEME.textPrimary }}>↺</Text>
+                <Ionicons name="refresh" size={22} color={COZY_DOCK_THEME.textPrimary} />
               </Pressable>
               <Pressable testID="timer-skip" accessibilityLabel={room.t("skip")} onPress={room.skip} style={iconBtn}>
-                <Text style={{ color: COZY_DOCK_THEME.textPrimary }}>⏭</Text>
+                <Ionicons name="play-skip-forward" size={22} color={COZY_DOCK_THEME.textPrimary} />
               </Pressable>
             </View>
           </View>
@@ -395,37 +405,52 @@ export default function FocusRoomScreen() {
           {
             position: FIXED,
             bottom: layout.dockBottom,
-            alignSelf: "center",
-            left: "50%",
-            transform: [{ translateX: mobile ? -150 : -168 }],
-            width: mobile ? 300 : 336,
+            left: mobile ? 16 : "50%",
+            right: mobile ? 16 : undefined,
+            transform: mobile ? undefined : [{ translateX: -210 }],
+            width: mobile ? undefined : 420,
             zIndex: 40,
             flexDirection: "row",
             alignItems: "center",
-            justifyContent: "space-around",
-            paddingVertical: 8,
-            paddingHorizontal: 8,
-            borderRadius: 999,
+            justifyContent: "space-between",
+            paddingVertical: 6,
+            paddingHorizontal: 6,
+            borderRadius: 24,
+            gap: 4,
           },
         ]}
       >
-        <DockButton testID="dock-scenes" label={room.t("scenes")} active={popover === "scenes"} onPress={() => setPopover((c) => toggleDockPopover(c, "scenes"))} />
-        <DockButton testID="dock-mixer" label={room.t("mixer")} active={popover === "mixer"} onPress={() => setPopover((c) => toggleDockPopover(c, "mixer"))} />
+        <DockButton
+          testID="dock-scenes"
+          label={room.t("scenes")}
+          icon="image-outline"
+          active={popover === "scenes"}
+          onPress={() => setPopover((c) => toggleDockPopover(c, "scenes"))}
+        />
+        <DockButton
+          testID="dock-mixer"
+          label={room.t("dockMixer")}
+          icon="options-outline"
+          active={popover === "mixer"}
+          onPress={() => setPopover((c) => toggleDockPopover(c, "mixer"))}
+        />
         <DockButton
           testID="dock-tasks"
-          label={`${room.t("tasks")} (${room.tasks.length})`}
+          label={room.t("tasks")}
+          icon="checkbox-outline"
+          badge={room.tasks.length > 0 ? room.tasks.length : undefined}
           active={popover === "tasks"}
           onPress={() => setPopover((c) => toggleDockPopover(c, "tasks"))}
         />
-        <View style={{ width: 1, height: 18, backgroundColor: COZY_DOCK_THEME.borderBronze }} />
-        <Pressable
+        <DockButton
           testID="master-mute"
-          accessibilityLabel={room.mixer.masterMuted ? room.t("unmute") : room.t("masterMute")}
+          label={room.t("dockMute")}
+          icon={room.mixer.masterMuted ? "volume-mute" : "volume-high"}
+          active={room.mixer.masterMuted}
+          muteIcon
+          muted={room.mixer.masterMuted}
           onPress={room.toggleMute}
-          style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
-        >
-          <SpeakerIcon muted={room.mixer.masterMuted} />
-        </Pressable>
+        />
       </View>
 
       {popover ? (
@@ -440,8 +465,9 @@ export default function FocusRoomScreen() {
               maxHeight: layout.popoverMaxHeight,
               zIndex: 35,
               padding: 12,
+              borderRadius: 24,
               ...(mobile
-                ? { left: 12, right: 12 }
+                ? { left: 16, right: 16 }
                 : popover === "scenes"
                   ? { left: "50%", width: 420, transform: [{ translateX: -210 }] }
                   : { left: "50%", width: 320, transform: [{ translateX: -160 }] }),
@@ -461,8 +487,13 @@ export default function FocusRoomScreen() {
                   </Text>
                 </Pressable>
               ) : null}
-              <Pressable testID="popover-close" accessibilityLabel={room.t("close")} onPress={() => setPopover(null)}>
-                <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontSize: 18 }}>×</Text>
+              <Pressable
+                testID="popover-close"
+                accessibilityLabel={room.t("close")}
+                onPress={() => setPopover(null)}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+              >
+                <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontSize: 22 }}>×</Text>
               </Pressable>
             </View>
           </View>
@@ -484,9 +515,11 @@ export default function FocusRoomScreen() {
                     style={{
                       borderWidth: 1,
                       borderColor: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.borderBronze,
-                      borderRadius: 10,
-                      padding: 8,
-                      marginBottom: 6,
+                      borderRadius: 16,
+                      padding: 12,
+                      minHeight: 44,
+                      marginBottom: 8,
+                      backgroundColor: active ? "rgba(242,176,94,0.16)" : "transparent",
                       opacity: locked ? 0.7 : 1,
                     }}
                   >
@@ -506,8 +539,12 @@ export default function FocusRoomScreen() {
                 return (
                   <View key={track.id} style={{ marginBottom: 4 }}>
                     <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                      <Pressable testID={`track-${track.id}-toggle`} onPress={() => room.toggleTrack(track.id)}>
-                        <Text style={{ color: COZY_DOCK_THEME.textPrimary }}>
+                      <Pressable
+                        testID={`track-${track.id}-toggle`}
+                        onPress={() => room.toggleTrack(track.id)}
+                        style={{ minHeight: 44, justifyContent: "center" }}
+                      >
+                        <Text style={{ color: state.enabled ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary }}>
                           {state.enabled ? "●" : "○"} {trackLabel(room.locale, track.id)}
                         </Text>
                       </Pressable>
@@ -534,7 +571,7 @@ export default function FocusRoomScreen() {
                   onChangeText={setDraft}
                   placeholder={room.t("addTaskPlaceholder")}
                   placeholderTextColor={COZY_DOCK_THEME.textMuted}
-                  style={[miniInput, { flex: 1, width: undefined }]}
+                  style={[miniInput, { flex: 1, width: undefined, minHeight: 44 }]}
                   onSubmitEditing={() => {
                     room.addDailyTask(draft);
                     setDraft("");
@@ -546,7 +583,7 @@ export default function FocusRoomScreen() {
                     room.addDailyTask(draft);
                     setDraft("");
                   }}
-                  style={primaryBtn}
+                  style={[primaryBtn, { minHeight: 44, paddingHorizontal: 14 }]}
                 >
                   <Text style={primaryBtnText}>{room.t("add")}</Text>
                 </Pressable>
@@ -560,7 +597,7 @@ export default function FocusRoomScreen() {
                       <Pressable
                         testID={`task-toggle-${task.id}`}
                         onPress={() => room.toggleDailyTask(task.id)}
-                        style={checkboxStyle(task.completed)}
+                        style={[checkboxStyle(task.completed), { width: 44, height: 44 }]}
                       >
                         {task.completed ? <Text style={{ color: COZY_DOCK_THEME.accentAmber, fontSize: 10 }}>✓</Text> : null}
                       </Pressable>
@@ -593,18 +630,23 @@ export default function FocusRoomScreen() {
                           setEditingId(task.id);
                           setEditingText(task.text);
                         }}
+                        style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
                       >
-                        <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 11 }}>{room.t("edit")}</Text>
+                        <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 12 }}>{room.t("edit")}</Text>
                       </Pressable>
-                      <Pressable testID={`task-delete-${task.id}`} onPress={() => room.deleteDailyTask(task.id)}>
-                        <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 11 }}>{room.t("delete")}</Text>
+                      <Pressable
+                        testID={`task-delete-${task.id}`}
+                        onPress={() => room.deleteDailyTask(task.id)}
+                        style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                      >
+                        <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 12 }}>{room.t("delete")}</Text>
                       </Pressable>
                     </View>
                   ))}
                 </ScrollView>
               )}
-              <Pressable testID="clear-completed" onPress={room.clearCompletedTasks}>
-                <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 11, marginTop: 4 }}>{room.t("clearCompleted")}</Text>
+              <Pressable testID="clear-completed" onPress={room.clearCompletedTasks} style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 12 }}>{room.t("clearCompleted")}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -659,9 +701,9 @@ export default function FocusRoomScreen() {
                 await Clipboard.setStringAsync(room.tipConfig.solAddress!);
                 setCopied(true);
               }}
-              style={iconBtn}
+              style={[primaryBtn, { minHeight: 44 }]}
             >
-              <Text style={{ color: COZY_DOCK_THEME.textPrimary }}>{copied ? room.t("copiedSol") : room.t("copySol")}</Text>
+              <Text style={primaryBtnText}>{copied ? room.t("copiedSol") : room.t("copySol")}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -689,10 +731,10 @@ function NowPlayingStrip() {
     <View
       testID="now-playing"
       style={{
-        height: 44,
+        minHeight: 52,
         marginBottom: 8,
         paddingHorizontal: 8,
-        borderRadius: 10,
+        borderRadius: 16,
         borderWidth: 1,
         borderColor: COZY_DOCK_THEME.borderBronze,
         backgroundColor: "rgba(27, 21, 18, 0.88)",
@@ -763,9 +805,9 @@ function PlayerIcon({
       accessibilityLabel={label}
       onPress={onPress}
       style={{
-        width: 28,
-        height: 28,
-        borderRadius: 8,
+        width: 44,
+        height: 44,
+        borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
         borderWidth: 1,
@@ -780,7 +822,7 @@ function PlayerIcon({
 function SpeakerIcon({ muted }: { muted: boolean }) {
   // Native Android previously drew a filled rectangle here, which read as a solid white square.
   // These geometric views render the same speaker and muted slash on Android and Web.
-  const color = muted ? "#F2B05E" : "#F5ECE2";
+  const color = muted ? "#B8A694" : "#F2B05E";
   return (
     <View
       testID="mute-icon"
@@ -827,46 +869,45 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
   );
 }
 
-function Pill({
+function IconToggle({
   testID,
-  label,
+  accessibilityLabel,
   active,
   onPress,
   icon,
-  accessibilityLabel,
-  compact = false,
 }: {
   testID: string;
-  label: string;
+  accessibilityLabel: string;
   active: boolean;
   onPress: () => void;
-  icon?: string;
-  accessibilityLabel?: string;
-  compact?: boolean;
+  icon: "tv-outline" | "scanlines";
 }) {
+  const color = active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted;
   return (
     <Pressable
       testID={testID}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={{
-        minWidth: compact ? 36 : 44,
-        width: compact ? 36 : undefined,
-        height: compact ? 36 : undefined,
-        paddingHorizontal: compact ? 0 : 8,
-        paddingVertical: compact ? 0 : 6,
+        width: 44,
+        height: 44,
+        borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: 999,
         borderWidth: 1,
-        borderColor: active ? COZY_DOCK_THEME.borderActive : COZY_DOCK_THEME.borderBronze,
+        borderColor: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.borderBronze,
         backgroundColor: active ? "rgba(242,176,94,0.16)" : COZY_DOCK_THEME.glassBg,
       }}
     >
-      <Text style={{ color: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted, fontSize: 11 }}>
-        {icon ? `${icon} ` : ""}
-        {label}
-      </Text>
+      {icon === "scanlines" ? (
+        <View testID={`${testID}-icon`} style={{ width: 22, height: 16, justifyContent: "space-between" }}>
+          <View style={{ height: 2, borderRadius: 1, backgroundColor: color }} />
+          <View style={{ height: 2, borderRadius: 1, backgroundColor: color }} />
+          <View style={{ height: 2, borderRadius: 1, backgroundColor: color }} />
+        </View>
+      ) : (
+        <Ionicons name="tv-outline" size={22} color={color} />
+      )}
     </Pressable>
   );
 }
@@ -874,21 +915,62 @@ function Pill({
 function DockButton({
   testID,
   label,
+  icon,
   active,
   onPress,
+  badge,
+  muteIcon = false,
+  muted = false,
 }: {
   testID: string;
   label: string;
+  icon: "image-outline" | "options-outline" | "checkbox-outline" | "volume-high" | "volume-mute";
   active: boolean;
   onPress: () => void;
+  badge?: number;
+  muteIcon?: boolean;
+  muted?: boolean;
 }) {
+  const color = active ? COZY_DOCK_THEME.accentAmber : muteIcon ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary;
   return (
     <Pressable
       testID={testID}
+      accessibilityLabel={label}
       onPress={onPress}
-      style={{ minWidth: 44, minHeight: 44, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" }}
+      style={{
+        flex: 1,
+        height: 60,
+        borderRadius: 16,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 2,
+        borderWidth: 1,
+        borderColor: active ? COZY_DOCK_THEME.accentAmber : "transparent",
+        backgroundColor: active ? "rgba(242,176,94,0.16)" : "rgba(26, 19, 17, 0.35)",
+      }}
     >
-      <Text style={{ color: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary, fontSize: 12 }}>{label}</Text>
+      <View>
+        {muteIcon ? <SpeakerIcon muted={muted} /> : <Ionicons name={icon} size={22} color={color} />}
+        {badge ? (
+          <View
+            style={{
+              position: "absolute",
+              top: -6,
+              right: -10,
+              minWidth: 16,
+              height: 16,
+              borderRadius: 8,
+              paddingHorizontal: 4,
+              backgroundColor: COZY_DOCK_THEME.accentAmber,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ color: COZY_DOCK_THEME.espresso, fontSize: 9, fontWeight: "700" }}>{badge}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={{ color: active ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textMuted, fontSize: 12 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -911,24 +993,27 @@ const pillStyle = { paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999 
 const pillText = { color: COZY_DOCK_THEME.textPrimary, fontSize: 11 };
 const timerDigits = {
   color: COZY_DOCK_THEME.textPrimary,
-  fontSize: 40,
+  fontSize: 60,
   fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   letterSpacing: 1,
+  fontWeight: "700" as const,
 };
 const primaryBtn = {
   backgroundColor: COZY_DOCK_THEME.accentAmber,
-  borderRadius: 10,
+  borderRadius: 16,
   paddingHorizontal: 12,
   paddingVertical: 8,
   alignItems: "center" as const,
+  justifyContent: "center" as const,
 };
-const primaryBtnText = { color: "#1B1512", fontWeight: "700" as const, fontSize: 12 };
+const primaryBtnText = { color: "#1A1311", fontWeight: "700" as const, fontSize: 15 };
 const iconBtn = {
-  width: 36,
-  height: 36,
-  borderRadius: 10,
+  width: 50,
+  height: 50,
+  borderRadius: 16,
   borderWidth: 1,
   borderColor: COZY_DOCK_THEME.borderBronze,
+  backgroundColor: COZY_DOCK_THEME.glassBg,
   alignItems: "center" as const,
   justifyContent: "center" as const,
 };

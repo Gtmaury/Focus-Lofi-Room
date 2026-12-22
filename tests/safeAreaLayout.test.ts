@@ -61,7 +61,7 @@ describe("safe-area overlay layout", () => {
     expect(layout.topBarLeft).toBe(20);
     expect(layout.pomodoroTop).toBe(64);
     expect(layout.dockBottom).toBe(20);
-    expect(layout.popoverBottom).toBe(Math.max(76, 20 + 60 + 12));
+    expect(layout.popoverBottom).toBe(Math.max(76, 20 + DOCK_HEIGHT + 12));
     expect(layout.nowFocusingBottom).toBe(20);
   });
 });
