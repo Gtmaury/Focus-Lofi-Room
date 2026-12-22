@@ -32,23 +32,12 @@ Web static output lands in `dist/` and can be deployed with the included `vercel
 
 ## Add a scene
 
-1. Drop a 16-bit asset into `assets/scenes/` (`png`, `gif`, `webp`, `apng`, or a bundled URI). Also copy the same file to `public/scenes/<scene-id>.webp` (or matching extension) so the static web export can serve `/scenes/...`.
-2. Append one entry to `src/scenes/SceneManifest.ts`:
+1. Drop a 900×1600 (9:16) asset into `assets/scenes/mobile/<scene-id>.webp` and copy it to `public/scenes/mobile/<scene-id>.webp` so the static web export can serve it.
+2. Add the id to `SCENE_IDS` and `SCENE_THEMES` (`src/scenes/sceneCatalog.ts`, `src/scenes/sceneThemes.ts`), then add its palette in `src/theme/scenePalettes.ts`.
+3. Add the EN and ES name and tagline keys in `src/domain/i18n.ts`, and map the id in `sceneLabel` / `sceneTagline`.
+4. Add the bundled `require("../../assets/scenes/mobile/<scene-id>.webp")` to `MOBILE_SOURCES` in `src/scenes/SceneManifest.ts`.
 
-```ts
-{
-  id: "my-new-scene",
-  name: "My New Scene",
-  tagline: "Short description",
-  tier: "free", // or "pro"
-  assetType: "static-image", // or "animated-image"
-  source: require("../../assets/scenes/my-new-scene.webp"),
-  webAsset: "/scenes/my-new-scene.webp",
-  accentColor: "#88AADD",
-}
-```
-
-The scene picker reads `SceneManifest` directly, so no UI component changes are required.
+The scene picker reads the catalog directly, so no UI component changes are required.
 
 ## Update the lofi playlist
 

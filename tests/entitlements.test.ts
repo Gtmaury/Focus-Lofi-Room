@@ -4,8 +4,8 @@ import { canUseScene, createEntitlementState, FreeEntitlementProvider, isSceneLo
 import type { SceneAsset } from "../src/domain/types";
 
 const proScene: SceneAsset = {
-  id: "starlit-rooftop",
-  name: "Starlit Rooftop",
+  id: "legacy-pro-scene",
+  name: "Legacy Pro Scene",
   tagline: "Pro",
   tier: "pro",
   assetType: "static-image",

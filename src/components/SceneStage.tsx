@@ -1,29 +1,22 @@
 import { useEffect, useState } from "react";
-import { Image, Platform, StyleSheet, View } from "react-native";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { Image, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { CrtOverlay } from "@/components/CrtOverlay";
 import type { SceneAsset } from "@/domain/types";
-import { resolveScenePlayback, scenePoster } from "@/scenes/scenePlayback";
 
-function sceneSrc(scene: SceneAsset): string {
-  return scene.webAsset ?? (typeof scene.source === "string" ? scene.source : `/scenes/${scene.id}.webp`);
+/** Portrait art (9:16) is used on native and narrow/portrait web viewports. */
+export function usePortraitScene(): boolean {
+  const { width, height } = useWindowDimensions();
+  if (Platform.OS !== "web") return true;
+  return height > width || width < 768;
 }
 
-function useOnline(): boolean {
-  const [online, setOnline] = useState(true);
-  useEffect(() => {
-    if (Platform.OS !== "web" || typeof navigator === "undefined") return;
-    const sync = () => setOnline(navigator.onLine);
-    sync();
-    window.addEventListener("online", sync);
-    window.addEventListener("offline", sync);
-    return () => {
-      window.removeEventListener("online", sync);
-      window.removeEventListener("offline", sync);
-    };
-  }, []);
-  return online;
+function desktopWebSrc(scene: SceneAsset): string {
+  return scene.webAsset ?? scene.mobileWebAsset ?? `/scenes/mobile/${scene.id}.webp`;
+}
+
+function portraitWebSrc(scene: SceneAsset): string {
+  return scene.mobileWebAsset ?? scene.webAsset ?? `/scenes/mobile/${scene.id}.webp`;
 }
 
 export function SceneStage({
@@ -36,7 +29,7 @@ export function SceneStage({
   const [current, setCurrent] = useState(scene);
   const [previous, setPrevious] = useState<SceneAsset | null>(null);
   const [fadeIn, setFadeIn] = useState(true);
-  const online = useOnline();
+  const portrait = usePortraitScene();
 
   useEffect(() => {
     if (scene.id === current.id) return;
@@ -57,79 +50,43 @@ export function SceneStage({
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" testID="scene-stage">
-      {previous ? <SceneMedia scene={previous} opacity={fadeIn ? 0 : 1} reducedMotion={reducedMotion} online={online} /> : null}
-      <SceneMedia scene={current} opacity={fadeIn ? 1 : 0} reducedMotion={reducedMotion} online={online} />
+      {previous ? <SceneArt scene={previous} opacity={fadeIn ? 0 : 1} reducedMotion={reducedMotion} portrait={portrait} /> : null}
+      <SceneArt scene={current} opacity={fadeIn ? 1 : 0} reducedMotion={reducedMotion} portrait={portrait} />
       <CrtOverlay reducedMotion={reducedMotion} />
     </View>
   );
 }
 
-function SceneMedia({
+function SceneArt({
   scene,
   opacity,
   reducedMotion,
-  online,
+  portrait,
 }: {
   scene: SceneAsset;
   opacity: number;
   reducedMotion: boolean;
-  online: boolean;
+  portrait: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    setFailed(false);
-  }, [scene.id]);
-  const playback = resolveScenePlayback(scene, { online, failed });
-
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <ScenePoster scene={scene} opacity={opacity} reducedMotion={reducedMotion} />
-      {playback.kind === "video" ? (
-        Platform.OS === "web" ? (
-          <WebSceneVideo
-            scene={scene}
-            videoUrl={playback.videoUrl ?? ""}
-            cropScale={playback.cropScale}
-            opacity={opacity}
-            onFailed={() => setFailed(true)}
-          />
-        ) : (
-          <NativeSceneVideo
-            source={playback.videoSource ?? playback.videoUrl ?? ""}
-            cropScale={playback.cropScale}
-            opacity={opacity}
-            onFailed={() => setFailed(true)}
-          />
-        )
-      ) : null}
-    </View>
-  );
-}
-
-function ScenePoster({
-  scene,
-  opacity,
-  reducedMotion,
-}: {
-  scene: SceneAsset;
-  opacity: number;
-  reducedMotion: boolean;
-}) {
-  const poster = scenePoster(scene);
   if (Platform.OS !== "web") {
+    const source = portrait
+      ? scene.mobileSource ?? scene.source
+      : scene.source;
     return (
       <Image
-        source={typeof poster === "number" ? poster : { uri: String(poster) }}
+        source={typeof source === "number" ? source : { uri: String(source) }}
         resizeMode="cover"
         style={[StyleSheet.absoluteFill, { opacity }]}
       />
     );
   }
+
+  const src = portrait ? portraitWebSrc(scene) : desktopWebSrc(scene);
   return (
     <img
       className="scene-fade"
       data-testid={`scene-wallpaper-${scene.id}`}
-      src={sceneSrc(scene)}
+      src={src}
       alt={scene.name}
       style={{
         position: "absolute",
@@ -137,84 +94,10 @@ function ScenePoster({
         width: "100%",
         height: "100%",
         objectFit: "cover",
+        objectPosition: portrait ? "50% 45%" : "50% 48%",
         opacity,
         transition: reducedMotion ? "none" : "opacity 350ms ease",
       }}
     />
   );
 }
-
-function WebSceneVideo({
-  scene,
-  videoUrl,
-  cropScale,
-  opacity,
-  onFailed,
-}: {
-  scene: SceneAsset;
-  videoUrl: string;
-  cropScale: number;
-  opacity: number;
-  onFailed: () => void;
-}) {
-  if (!videoUrl) return null;
-  return (
-    <video
-      data-testid={`scene-video-${scene.id}`}
-      src={videoUrl}
-      poster={sceneSrc(scene)}
-      autoPlay
-      loop
-      muted
-      playsInline
-      onError={onFailed}
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        objectFit: "cover",
-        opacity,
-        transform: `scale(${cropScale})`,
-        pointerEvents: "none",
-      }}
-    />
-  );
-}
-
-function NativeSceneVideo({
-  source,
-  cropScale,
-  opacity,
-  onFailed,
-}: {
-  source: number | string;
-  cropScale: number;
-  opacity: number;
-  onFailed: () => void;
-}) {
-  const player = useVideoPlayer(source, (instance) => {
-    instance.loop = true;
-    instance.muted = true;
-    instance.play();
-  });
-
-  useEffect(() => {
-    const subscription = player.addListener("statusChange", ({ status }) => {
-      if (status === "error") onFailed();
-    });
-    return () => subscription.remove();
-  }, [player, onFailed]);
-
-  return (
-    <VideoView
-      player={player}
-      style={[StyleSheet.absoluteFill, { opacity, transform: [{ scale: cropScale }] }]}
-      contentFit="cover"
-      nativeControls={false}
-      pointerEvents="none"
-    />
-  );
-}
-
-const styles = StyleSheet.create({});

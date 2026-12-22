@@ -8,7 +8,7 @@ import {
   type I18nKey,
   type Locale,
 } from "@/domain/i18n";
-import { createEntitlementState, canUseScene, isSceneLocked } from "@/domain/entitlements";
+import { createEntitlementState } from "@/domain/entitlements";
 import { createDefaultMixerState, normalizeMixerState, setMasterMuted, setTrackEnabled, setTrackVolume } from "@/domain/mixer";
 import { addTask, clearCompleted, deleteTask, editTask, normalizeTasks, toggleTask } from "@/domain/tasks";
 import {
@@ -31,6 +31,7 @@ import { useMusicPlayer } from "@/hooks/useMusicPlayer";
 import type { MusicPlayerState, Track } from "@/types/audio";
 import { notifyPhaseComplete, requestNotificationPermission } from "@/notifications/pomodoroNotifications";
 import { DEFAULT_SCENE_ID, getSceneById, SceneManifest } from "@/scenes/SceneManifest";
+import { resolveSceneId } from "@/scenes/sceneCatalog";
 import { readJson, writeJson } from "@/storage/adapter";
 import { STORAGE_KEYS } from "@/storage/keys";
 import { platformStore } from "@/storage/platformStore";
@@ -41,7 +42,6 @@ interface FocusRoomContextValue {
   scene: SceneAsset;
   scenes: SceneAsset[];
   selectScene: (id: string) => void;
-  lockedSceneMessage: string | null;
   mode: TimerMode;
   setMode: (mode: TimerMode) => void;
   timer: TimerState;
@@ -85,7 +85,6 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   const tipConfig = useMemo(() => getTipConfig(), []);
   const [hydrated, setHydrated] = useState(false);
   const [sceneId, setSceneId] = useState(DEFAULT_SCENE_ID);
-  const [lockedSceneMessage, setLockedSceneMessage] = useState<string | null>(null);
   const [timer, setTimer] = useState<TimerState>(() => createTimerState());
   const [now, setNow] = useState(() => Date.now());
   const [mixer, setMixer] = useState<MixerState>(() => createDefaultMixerState(AudioTrackManifest));
@@ -108,7 +107,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
         platformStore.getItem(STORAGE_KEYS.locale),
       ]);
       if (cancelled) return;
-      if (storedScene) setSceneId(storedScene);
+      if (storedScene) setSceneId(resolveSceneId(storedScene));
       setMixer(normalizeMixerState(storedMixer, AudioTrackManifest));
       if (storedTimer) {
         const restored = hydrateTimer(createTimerState(storedTimer), Date.now());
@@ -169,25 +168,15 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
 
   const scene = getSceneById(sceneId);
 
-  const selectScene = useCallback(
-    (id: string) => {
-      const next = getSceneById(id);
-      if (!canUseScene(entitlements, next)) {
-        setLockedSceneMessage(`${next.name} ${translate(locale, "lockedScene")}`);
-        return;
-      }
-      setLockedSceneMessage(null);
-      setSceneId(next.id);
-    },
-    [entitlements, locale],
-  );
+  const selectScene = useCallback((id: string) => {
+    setSceneId(resolveSceneId(id));
+  }, []);
 
   const value: FocusRoomContextValue = {
     hydrated,
-    scene: canUseScene(entitlements, scene) ? scene : getSceneById(DEFAULT_SCENE_ID),
+    scene,
     scenes: SceneManifest,
     selectScene,
-    lockedSceneMessage,
     timer,
     mode: timerModeOf(timer),
     setMode: (mode) => setTimer((current) => applyMode(current, mode)),
@@ -245,4 +234,3 @@ export function useFocusRoom(): FocusRoomContextValue {
   return ctx;
 }
 
-export { isSceneLocked };

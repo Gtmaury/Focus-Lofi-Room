@@ -149,16 +149,41 @@ async function assertShell(page, label, viewport) {
   if (parseFloat(dockRadius) < 20) throw new Error(`${label}: dock is not a unified pill (${dockRadius})`);
 }
 
-async function assertSheets(page, label, dockBox, topBarBox) {
+const SCENES = [
+  "atlantean-archive",
+  "rainy-kyoto-alley",
+  "midnight-night-train",
+  "greenhouse-observatory",
+  "sunset-rooftop-cafe",
+  "snowy-alpine-hearth",
+];
+const SCENE_ACCENTS = ["rgb(56, 217, 217)", "rgb(255, 107, 74)", "rgb(242, 184, 102)", "rgb(110, 231, 160)", "rgb(255, 142, 110)", "rgb(245, 166, 75)"];
+
+async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   await page.getByTestId("dock-scenes").click();
   await page.waitForSelector("[data-testid='popover-scenes']");
-  for (const id of ["rainy-night-desk", "cozy-fireplace-study", "late-night-city-window", "starlit-rooftop"]) {
+  for (const id of SCENES) {
     if (!(await page.getByTestId(`scene-${id}`).count())) throw new Error(`${label}: missing scene card ${id}`);
   }
-  const loopCard = await page.getByTestId("scene-rainy-window-loop").innerText();
-  if (!loopCard.includes("LOOP") && !loopCard.includes("BUCLE")) throw new Error(`${label}: loop badge missing`);
-  const stillCard = await page.getByTestId("scene-rainy-night-desk").innerText();
-  if (!stillCard.includes("STILL") && !stillCard.includes("FIJA")) throw new Error(`${label}: still badge missing`);
+  if (await page.locator("[data-testid^='lock']").count()) throw new Error(`${label}: a scene lock badge is rendered`);
+  for (const id of SCENES) {
+    const thumb = page.getByTestId(`scene-thumb-${id}`);
+    const metrics = await thumb.evaluate((el) => ({
+      tag: el.tagName,
+      loaded: el.tagName === "IMG" ? el.complete && el.naturalWidth > 0 : true,
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+      src: el.getAttribute("src") || "",
+    }));
+    if (!metrics.loaded) throw new Error(`${label}: thumbnail ${id} did not load`);
+    if (!metrics.src.includes(`/scenes/mobile/${id}.webp`)) throw new Error(`${label}: thumbnail ${id} src is ${metrics.src}`);
+    if (metrics.width < 60 || metrics.height < 60) {
+      throw new Error(`${label}: thumbnail ${id} is too small (${metrics.width}x${metrics.height})`);
+    }
+    if (viewport.width < 768 && metrics.height <= metrics.width) {
+      throw new Error(`${label}: mobile thumbnail ${id} is not portrait (${metrics.width}x${metrics.height})`);
+    }
+  }
 
   const scenesBox = await rect(page, "popover-scenes");
   if (!scenesBox) throw new Error(`${label}: scenes sheet missing`);
@@ -166,14 +191,20 @@ async function assertSheets(page, label, dockBox, topBarBox) {
   if (scenesBox.y + scenesBox.height > dockBox.y + 1) throw new Error(`${label}: scenes sheet overlaps dock`);
   await page.screenshot({ path: `${ARTIFACTS}/${label}_scenes.png` });
 
-  for (const id of ["rainy-night-desk", "cozy-fireplace-study", "late-night-city-window"]) {
+  for (const [index, id] of SCENES.entries()) {
     await page.getByTestId(`scene-${id}`).click();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(260);
     const wallpaper = page.getByTestId(`scene-wallpaper-${id}`);
-    const loaded = await wallpaper.evaluate((img) => img.complete && img.naturalWidth > 0);
-    if (!loaded) throw new Error(`${label}: wallpaper ${id} failed`);
+    const info = await wallpaper.evaluate((img) => ({ loaded: img.complete && img.naturalWidth > 0, src: img.getAttribute("src") || "" }));
+    if (!info.loaded) throw new Error(`${label}: wallpaper ${id} failed`);
+    if (!info.src.includes(`/scenes/mobile/${id}.webp`)) throw new Error(`${label}: wallpaper ${id} used ${info.src}`);
+    const accent = await page.getByTestId("timer-start").evaluate((el) => getComputedStyle(el).backgroundColor);
+    if (accent !== SCENE_ACCENTS[index]) throw new Error(`${label}: accent for ${id} was ${accent}, expected ${SCENE_ACCENTS[index]}`);
+    const dot = await page.getByTestId("brand-dot").evaluate((el) => getComputedStyle(el).backgroundColor);
+    if (dot !== accent) throw new Error(`${label}: brand dot ${dot} differs from accent ${accent} for ${id}`);
   }
-  await page.getByTestId("scene-rainy-night-desk").click();
+  await page.getByTestId("scene-atlantean-archive").click();
+  await page.waitForTimeout(200);
   await page.getByTestId("popover-close").click();
   await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
 
@@ -263,23 +294,6 @@ async function assertTimer(page, label) {
   if (reset !== "25:00") throw new Error(`${label}: reset showed ${reset}`);
 }
 
-async function assertAccents(page, label) {
-  const accents = [];
-  await page.getByTestId("dock-scenes").click();
-  for (const id of ["rainy-night-desk", "late-night-city-window", "cozy-fireplace-study"]) {
-    await page.getByTestId(`scene-${id}`).click();
-    await page.waitForTimeout(250);
-    const color = await page.getByTestId("timer-start").evaluate((el) => getComputedStyle(el).backgroundColor);
-    const dot = await page.getByTestId("brand-dot").evaluate((el) => getComputedStyle(el).backgroundColor);
-    if (color !== dot) throw new Error(`${label}: start pill ${color} does not match brand dot ${dot} for ${id}`);
-    accents.push(color);
-  }
-  if (new Set(accents).size < 3) throw new Error(`${label}: accents did not shift across scenes: ${accents.join(" | ")}`);
-  await page.getByTestId("scene-rainy-night-desk").click();
-  await page.getByTestId("popover-close").click();
-  await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
-}
-
 async function runViewport(browser, viewport, label) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const page = await context.newPage();
@@ -304,8 +318,7 @@ async function runViewport(browser, viewport, label) {
   if (wordmark.trim() !== "Focus Lofi Room") throw new Error(`${label}: wordmark is ${wordmark}`);
 
   await assertTimer(page, label);
-  await assertSheets(page, label, dockBox, topBarBox);
-  await assertAccents(page, label);
+  await assertSheets(page, label, dockBox, topBarBox, viewport);
 
   await page.getByTestId("master-mute").click();
   await page.waitForTimeout(150);
@@ -319,6 +332,12 @@ async function runViewport(browser, viewport, label) {
   for (const word of ["Escenas", "Mezcla", "Tareas", "Silencio", "Enfoque", "Corto", "Largo"]) {
     if (!esText.includes(word)) throw new Error(`${label}: missing Spanish label ${word}`);
   }
+  await page.getByTestId("dock-scenes").click();
+  const scenesEs = await page.getByTestId("popover-scenes").innerText();
+  for (const word of ["Archivo Atlante", "Callejón de Kioto", "Tren Nocturno", "Invernadero Estelar", "Azotea al Atardecer", "Cabaña Alpina"]) {
+    if (!scenesEs.includes(word)) throw new Error(`${label}: scenes sheet missing ${word}`);
+  }
+  await page.getByTestId("popover-close").click();
   await page.getByTestId("dock-mixer").click();
   const mixerEs = await page.getByTestId("popover-mixer").innerText();
   for (const word of ["Mezclador de sonido", "Lluvia", "Chimenea", "Vinilo", "Café", "CANALES AMBIENTALES"]) {
@@ -330,7 +349,19 @@ async function runViewport(browser, viewport, label) {
   await page.reload({ waitUntil: "networkidle" });
   const persisted = (await page.getByTestId("locale-toggle").innerText()).trim();
   if (persisted !== "ES") throw new Error(`${label}: Spanish locale did not persist (${persisted})`);
+  const persistedScene = await page.evaluate(() => localStorage.getItem("focus-lofi:scene"));
+  if (persistedScene && persistedScene !== "atlantean-archive") {
+    throw new Error(`${label}: unexpected persisted scene ${persistedScene}`);
+  }
   await setLocale(page, "en");
+
+  await page.evaluate(() => localStorage.setItem("focus-lofi:scene", "rainy-night-desk"));
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForSelector("[data-testid='scene-wallpaper-atlantean-archive']");
+  const fallbackWallpaper = await page.getByTestId("scene-wallpaper-atlantean-archive").evaluate((img) => img.getAttribute("src"));
+  if (!fallbackWallpaper?.includes("atlantean-archive")) {
+    throw new Error(`${label}: legacy stored scene did not fall back (${fallbackWallpaper})`);
+  }
 
   await context.close();
   return { label, bucket, overflow };

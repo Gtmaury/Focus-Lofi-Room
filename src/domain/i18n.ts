@@ -51,11 +51,18 @@ export const I18N = {
     copiedSol: "Copied USDT-SOL address",
     pro: "Pro",
     lockedScene: "is a Pro scene.",
-    sceneRainy: "Rainy Night Desk",
-    sceneFireplace: "Cozy Fireplace Study",
-    sceneCity: "Late-Night City Window",
-    sceneRainLoop: "Rainy Window Loop",
-    sceneRooftop: "Starlit Rooftop",
+    sceneAtlantean: "Atlantean Archive",
+    sceneKyoto: "Rainy Kyoto Alley",
+    sceneTrain: "Midnight Night Train",
+    sceneGreenhouse: "Greenhouse Observatory",
+    sceneSunset: "Sunset Rooftop Café",
+    sceneAlpine: "Snowy Alpine Hearth",
+    taglineAtlantean: "Sunken shelves, teal light, and a quiet study.",
+    taglineKyoto: "Lantern glow and rain on the alley stones.",
+    taglineTrain: "A sleeper car gliding through the dark.",
+    taglineGreenhouse: "Glass panes, ferns, and a sky full of stars.",
+    taglineSunset: "Warm dusk over a coastal town.",
+    taglineAlpine: "Snowfall outside, firelight within.",
     trackLofi: "Music",
     trackRain: "Rain",
     trackFireplace: "Fireplace",
@@ -118,11 +125,18 @@ export const I18N = {
     copiedSol: "Dirección USDT-SOL copiada",
     pro: "Pro",
     lockedScene: "es una escena Pro.",
-    sceneRainy: "Escritorio bajo la lluvia",
-    sceneFireplace: "Estudio con chimenea",
-    sceneCity: "Ventana nocturna a la ciudad",
-    sceneRainLoop: "Ventana de lluvia en bucle",
-    sceneRooftop: "Azotea estrellada",
+    sceneAtlantean: "Archivo Atlante",
+    sceneKyoto: "Callejón de Kioto",
+    sceneTrain: "Tren Nocturno",
+    sceneGreenhouse: "Invernadero Estelar",
+    sceneSunset: "Azotea al Atardecer",
+    sceneAlpine: "Cabaña Alpina",
+    taglineAtlantean: "Estantes sumergidos, luz turquesa y calma.",
+    taglineKyoto: "Faroles y lluvia sobre las piedras del callejón.",
+    taglineTrain: "Un vagón cama deslizándose en la oscuridad.",
+    taglineGreenhouse: "Cristal, helechos y un cielo lleno de estrellas.",
+    taglineSunset: "Atardecer cálido sobre un pueblo costero.",
+    taglineAlpine: "Nieve fuera, lumbre dentro.",
     trackLofi: "Música",
     trackRain: "Lluvia",
     trackFireplace: "Chimenea",
@@ -147,19 +161,34 @@ export function normalizeLocale(raw: unknown, fallback: Locale = "en"): Locale {
   return raw === "es" || raw === "en" ? raw : fallback;
 }
 
-export function translate(locale: Locale, key: I18nKey): string {  return I18N[locale][key] ?? I18N.en[key];
+export function translate(locale: Locale, key: I18nKey): string {
+  return I18N[locale][key] ?? I18N.en[key];
 }
 
 export function sceneLabel(locale: Locale, sceneId: string): string {
   const map: Record<string, I18nKey> = {
-    "rainy-night-desk": "sceneRainy",
-    "cozy-fireplace-study": "sceneFireplace",
-    "late-night-city-window": "sceneCity",
-    "rainy-window-loop": "sceneRainLoop",
-    "starlit-rooftop": "sceneRooftop",
+    "atlantean-archive": "sceneAtlantean",
+    "rainy-kyoto-alley": "sceneKyoto",
+    "midnight-night-train": "sceneTrain",
+    "greenhouse-observatory": "sceneGreenhouse",
+    "sunset-rooftop-cafe": "sceneSunset",
+    "snowy-alpine-hearth": "sceneAlpine",
   };
   const key = map[sceneId];
   return key ? translate(locale, key) : sceneId;
+}
+
+export function sceneTagline(locale: Locale, sceneId: string): string {
+  const map: Record<string, I18nKey> = {
+    "atlantean-archive": "taglineAtlantean",
+    "rainy-kyoto-alley": "taglineKyoto",
+    "midnight-night-train": "taglineTrain",
+    "greenhouse-observatory": "taglineGreenhouse",
+    "sunset-rooftop-cafe": "taglineSunset",
+    "snowy-alpine-hearth": "taglineAlpine",
+  };
+  const key = map[sceneId];
+  return key ? translate(locale, key) : "";
 }
 
 export function trackLabel(locale: Locale, trackId: string): string {

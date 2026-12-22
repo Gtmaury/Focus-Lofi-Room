@@ -9,38 +9,52 @@ export type SceneTheme = {
 export const ON_ACCENT = "#1A1311";
 
 export const SCENE_PALETTES = {
+  aqua: {
+    accent: "#38D9D9",
+    accentBorder: "#38D9D9",
+    accentFill: "rgba(56, 217, 217, 0.18)",
+    glassTint: "rgba(11, 24, 27, 0.82)",
+    onAccent: ON_ACCENT,
+  },
+  ember: {
+    accent: "#FF6B4A",
+    accentBorder: "#FF6B4A",
+    accentFill: "rgba(255, 107, 74, 0.18)",
+    glassTint: "rgba(28, 16, 15, 0.82)",
+    onAccent: ON_ACCENT,
+  },
   amber: {
-    accent: "#F2B05E",
-    accentBorder: "#F2B05E",
-    accentFill: "rgba(242, 176, 94, 0.18)",
+    accent: "#F2B866",
+    accentBorder: "#F2B866",
+    accentFill: "rgba(242, 184, 102, 0.18)",
     glassTint: "rgba(26, 19, 17, 0.82)",
     onAccent: ON_ACCENT,
   },
-  cyan: {
-    accent: "#67C6FF",
-    accentBorder: "#67C6FF",
-    accentFill: "rgba(103, 198, 255, 0.18)",
-    glassTint: "rgba(14, 20, 26, 0.82)",
+  mint: {
+    accent: "#6EE7A0",
+    accentBorder: "#6EE7A0",
+    accentFill: "rgba(110, 231, 160, 0.18)",
+    glassTint: "rgba(13, 26, 20, 0.82)",
     onAccent: ON_ACCENT,
   },
   coral: {
-    accent: "#F4978E",
-    accentBorder: "#F4978E",
-    accentFill: "rgba(244, 151, 142, 0.18)",
+    accent: "#FF8E6E",
+    accentBorder: "#FF8E6E",
+    accentFill: "rgba(255, 142, 110, 0.18)",
     glassTint: "rgba(28, 18, 18, 0.82)",
     onAccent: ON_ACCENT,
   },
-  sage: {
-    accent: "#7BD88F",
-    accentBorder: "#7BD88F",
-    accentFill: "rgba(123, 216, 143, 0.18)",
-    glassTint: "rgba(16, 24, 18, 0.82)",
+  honey: {
+    accent: "#F5A64B",
+    accentBorder: "#F5A64B",
+    accentFill: "rgba(245, 166, 75, 0.18)",
+    glassTint: "rgba(26, 21, 17, 0.82)",
     onAccent: ON_ACCENT,
   },
 } as const satisfies Record<string, SceneTheme>;
 
 export function resolveSceneTheme(theme: SceneTheme | undefined): SceneTheme {
-  return theme ?? SCENE_PALETTES.amber;
+  return theme ?? SCENE_PALETTES.aqua;
 }
 
 function channel(value: number): number {

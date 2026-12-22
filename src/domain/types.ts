@@ -11,6 +11,8 @@ export interface SceneAsset {
   assetType: "animated-image" | "static-image" | "procedural";
   source: number | string; // local require() asset or bundled URI
   webAsset?: string; // static web URL served from public/, e.g. /scenes/id.webp
+  mobileSource?: number; // portrait 9:16 asset bundled for native
+  mobileWebAsset?: string; // portrait 9:16 URL served on web
   accentColor: string; // hex accent for subtle HUD tint
   theme: SceneTheme;
   mediaType?: SceneMediaType; // defaults to image for bundled stills

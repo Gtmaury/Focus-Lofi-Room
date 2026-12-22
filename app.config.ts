@@ -38,7 +38,6 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
-    "expo-video",
     [
       "expo-splash-screen",
       {
