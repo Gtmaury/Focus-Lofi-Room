@@ -36,6 +36,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Gradle does not read Maven settings.xml for plugin resolution.
+          # Leave the runner Maven settings untouched.
+          overwrite-settings: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -72,6 +75,57 @@ jobs:
           CI: "1"
         run: npx expo prebuild --platform android --clean --non-interactive
 
+      - name: Prepare Gradle plugin resolution
+        run: |
+          set -euo pipefail
+          java -version
+          # React Native's included Gradle plugin asks Maven Central and Google
+          # before the Plugin Portal. The foojay marker exists only on the
+          # Plugin Portal, so query that repository first and confirm it is reachable.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          pattern = re.compile(
+              r"repositories\s*\{\s*mavenCentral\(\)\s*google\(\)\s*gradlePluginPortal\(\)\s*\}",
+              re.M,
+          )
+          replacement = "repositories {\n    gradlePluginPortal()\n    mavenCentral()\n    google()\n  }"
+
+          for path in (
+              Path("node_modules/@react-native/gradle-plugin/settings.gradle.kts"),
+              Path("node_modules/expo-modules-autolinking/android/expo-gradle-plugin/settings.gradle.kts"),
+          ):
+              text = path.read_text()
+              updated, count = pattern.subn(replacement, text, count=1)
+              if count != 1:
+                  raise SystemExit(f"Unexpected pluginManagement repositories in {path}")
+              path.write_text(updated)
+              print(f"Plugin Portal is first in {path}")
+          PY
+          portal="https://plugins.gradle.org/m2"
+          for url in \
+            "$portal/org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.module" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.pom" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.jar"
+          do
+            ok=0
+            for attempt in 1 2 3 4 5; do
+              if curl -fsSL --retry 3 --retry-delay 2 "$url" -o /dev/null; then
+                echo "Fetched $url"
+                ok=1
+                break
+              fi
+              echo "Plugin Portal fetch failed for $url (attempt $attempt)"
+              sleep $((attempt * 3))
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "Could not fetch $url from the Gradle Plugin Portal."
+              exit 1
+            fi
+          done
+
       - name: Build standalone release APK
         working-directory: android
         env:
@@ -79,7 +133,16 @@ jobs:
           CI: "1"
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if ./gradlew assembleRelease --no-daemon --stacktrace; then
+              exit 0
+            fi
+            echo "Gradle assembleRelease failed on attempt $attempt"
+            attempt=$((attempt + 1))
+            sleep 10
+          done
+          exit 1
 
       - name: Verify standalone APK
         run: |
