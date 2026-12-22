@@ -109,6 +109,32 @@ function shift(a, b) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 }
 
+async function assertTopBarFits(page, label, locale) {
+  const ids = ["wordmark", "locale-en", "locale-es", "crt-toggle", "scanlines-toggle", "tip-button"];
+  for (const id of ids) {
+    const control = page.getByTestId(id);
+    if ((await control.count()) === 0) continue;
+    const box = await control.boundingBox();
+    if (!box) throw new Error(`${label} ${locale}: ${id} missing`);
+    if (box.x + box.width > page.viewportSize().width - 12 + 0.5) {
+      throw new Error(`${label} ${locale}: ${id} right edge ${box.x + box.width} exceeds viewport - 12`);
+    }
+  }
+  if (await page.getByTestId("tip-button").count()) {
+    await page.getByTestId("tip-button").click();
+    await page.waitForSelector("[data-testid='tip-modal']");
+    await page.getByTestId("tip-close").click();
+    await page.waitForSelector("[data-testid='tip-modal']", { state: "detached" });
+  }
+  const mute = page.getByTestId("mute-icon");
+  const unmuted = await mute.evaluate((el) => el.getAttribute("data-color") || el.dataset.color);
+  if (unmuted !== "#F5ECE2") throw new Error(`${label} ${locale}: unmuted icon color ${unmuted}`);
+  await page.getByTestId("master-mute").click();
+  const muted = await mute.evaluate((el) => el.getAttribute("data-color") || el.dataset.color);
+  if (muted !== "#F2B05E") throw new Error(`${label} ${locale}: muted icon color ${muted}`);
+  await page.getByTestId("master-mute").click();
+}
+
 async function assertPresetButtons(page, label, locale) {
   for (const id of ["preset-25-5", "preset-50-10", "preset-custom"]) {
     const metrics = await page.getByTestId(id).evaluate((el) => {
@@ -136,6 +162,12 @@ async function runViewport(browser, viewport, label) {
   await page.getByTestId("locale-en").click();
   await page.waitForTimeout(200);
   await assertPresetButtons(page, label, "EN");
+  await assertTopBarFits(page, label, "EN");
+  await page.getByTestId("locale-es").click();
+  await page.waitForTimeout(150);
+  await assertTopBarFits(page, label, "ES");
+  await page.getByTestId("locale-en").click();
+  await page.waitForTimeout(150);
   if (viewport.width < 768) {
     const wordmark = await page.getByTestId("wordmark").innerText();
     if (wordmark.trim() !== "FOCUS LOFI") throw new Error(`${label}: wordmark truncated to ${wordmark}`);
@@ -408,6 +440,7 @@ try {
   };
   const mobile = await runViewport(browser, { width: 390, height: 844 }, "mobile_390x844");
   const mobileWide = await runViewport(browser, { width: 412, height: 915 }, "mobile_412x915");
+  const mobileNarrow = await runViewport(browser, { width: 360, height: 800 }, "mobile_360x800");
 
   const fallbackContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const fallbackPage = await fallbackContext.newPage();
@@ -459,7 +492,7 @@ try {
   }
   await reduced.close();
 
-  for (const view of [desktop, mobile, mobileWide]) {
+  for (const view of [desktop, mobile, mobileWide, mobileNarrow]) {
     const unexpectedNetwork = view.bucket.networkErrors.filter((item) => !item.includes("/test-audio/missing.wav"));
     if (view.bucket.consoleErrors.length || view.bucket.pageErrors.length || unexpectedNetwork.length) {
       throw new Error(`${view.label} errors: ${JSON.stringify(view.bucket)}`);

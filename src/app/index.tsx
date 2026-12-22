@@ -31,7 +31,7 @@ export default function FocusRoomScreen() {
 
   useEffect(() => {
     setMobile(width < 768);
-    setCompactTopBar(width < 480);
+    setCompactTopBar(width < 640);
     setLayoutReady(true);
   }, [width]);
   const layout = computeOverlayLayout({
@@ -149,7 +149,7 @@ export default function FocusRoomScreen() {
             </Text>
           )}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: compactTopBar ? 4 : 6, flexShrink: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
           <View style={[glass, { flexDirection: "row", borderRadius: 999, overflow: "hidden" }]}>
             {(["en", "es"] as const).map((code) => (
               <Pressable
@@ -178,19 +178,21 @@ export default function FocusRoomScreen() {
           </View>
           <Pill
             testID="crt-toggle"
-            label={compactTopBar || mobile ? "▣" : room.t("crt")}
+            label={compactTopBar ? "▣" : room.t("crt")}
             accessibilityLabel={room.t("crt")}
             active={room.display.crt}
             onPress={room.toggleCrtPref}
-            icon={compactTopBar || mobile ? undefined : "▣"}
+            icon={compactTopBar ? undefined : "▣"}
+            compact={compactTopBar}
           />
           <Pill
             testID="scanlines-toggle"
-            label={compactTopBar || mobile ? "≡" : room.t("scanlines")}
+            label={compactTopBar ? "≡" : room.t("scanlines")}
             accessibilityLabel={room.t("scanlines")}
             active={room.display.scanlines}
             onPress={room.toggleScanlinesPref}
-            icon={compactTopBar || mobile ? undefined : "≡"}
+            icon={compactTopBar ? undefined : "≡"}
+            compact={compactTopBar}
           />
           {shouldShowTipButton(room.tipConfig) ? (
             <Pressable
@@ -200,7 +202,12 @@ export default function FocusRoomScreen() {
                 setPopover(null);
                 setSupportOpen(true);
               }}
-              style={[glass, pillStyle]}
+              style={[
+                glass,
+                compactTopBar
+                  ? { width: 36, height: 36, paddingHorizontal: 0, alignItems: "center", justifyContent: "center", borderRadius: 999 }
+                  : pillStyle,
+              ]}
             >
               <Text style={pillText}>{compactTopBar ? "♥" : `♥ ${room.t("support")}`}</Text>
             </Pressable>
@@ -253,7 +260,7 @@ export default function FocusRoomScreen() {
                 </Text>
               </View>
               <Pressable testID="timer-collapse" accessibilityLabel={room.t("collapseTimer")} onPress={() => setTimerCollapsed(true)}>
-                <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 18 }}>–</Text>
+                <Text style={{ color: "#E2D4C5", fontSize: 18 }}>–</Text>
               </Pressable>
             </View>
             <Text testID="timer-display" style={[timerDigits, { textAlign: "center", marginTop: 6 }]}>
@@ -771,32 +778,52 @@ function PlayerIcon({
 }
 
 function SpeakerIcon({ muted }: { muted: boolean }) {
-  const color = muted ? COZY_DOCK_THEME.accentAmber : COZY_DOCK_THEME.textPrimary;
-  if (Platform.OS === "web") {
-    return (
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" data-testid="mute-icon">
-        <path
-          d="M4 9v6h4l5 4V5L8 9H4z"
-          fill={color}
-        />
-        {muted ? (
-          <path d="M16 9l5 6M21 9l-5 6" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
-        ) : (
-          <path d="M16 8.5c1.4 1.2 1.4 5.8 0 7" stroke={color} strokeWidth="1.8" fill="none" strokeLinecap="round" />
-        )}
-      </svg>
-    );
-  }
+  // Native Android previously drew a filled rectangle here, which read as a solid white square.
+  // These geometric views render the same speaker and muted slash on Android and Web.
+  const color = muted ? "#F2B05E" : "#F5ECE2";
   return (
     <View
       testID="mute-icon"
-      style={{
-        width: 16,
-        height: 12,
-        borderRadius: 2,
-        backgroundColor: color,
-      }}
-    />
+      accessibilityLabel={muted ? "muted" : "unmuted"}
+      {...({ dataSet: { color, muted: muted ? "true" : "false" } } as object)}
+      style={{ width: 22, height: 18, justifyContent: "center" }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ width: 4, height: 7, borderRadius: 1, backgroundColor: color }} />
+        <View
+          style={{
+            width: 0,
+            height: 0,
+            marginLeft: -1,
+            borderTopWidth: 7,
+            borderBottomWidth: 7,
+            borderLeftWidth: 8,
+            borderTopColor: "transparent",
+            borderBottomColor: "transparent",
+            borderLeftColor: color,
+          }}
+        />
+        {muted ? null : (
+          <View style={{ marginLeft: 3, justifyContent: "center", gap: 2 }}>
+            <View style={{ width: 5, height: 5, borderRadius: 5, borderWidth: 1.5, borderColor: color, borderLeftColor: "transparent", borderBottomColor: "transparent", transform: [{ rotate: "45deg" }] }} />
+            <View style={{ width: 8, height: 8, marginTop: -7, borderRadius: 8, borderWidth: 1.5, borderColor: color, borderLeftColor: "transparent", borderBottomColor: "transparent", transform: [{ rotate: "45deg" }] }} />
+          </View>
+        )}
+      </View>
+      {muted ? (
+        <View
+          style={{
+            position: "absolute",
+            right: 1,
+            width: 12,
+            height: 2,
+            borderRadius: 1,
+            backgroundColor: color,
+            transform: [{ rotate: "-40deg" }],
+          }}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -807,6 +834,7 @@ function Pill({
   onPress,
   icon,
   accessibilityLabel,
+  compact = false,
 }: {
   testID: string;
   label: string;
@@ -814,6 +842,7 @@ function Pill({
   onPress: () => void;
   icon?: string;
   accessibilityLabel?: string;
+  compact?: boolean;
 }) {
   return (
     <Pressable
@@ -821,9 +850,13 @@ function Pill({
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       style={{
-        minWidth: 44,
-        paddingHorizontal: 8,
-        paddingVertical: 6,
+        minWidth: compact ? 36 : 44,
+        width: compact ? 36 : undefined,
+        height: compact ? 36 : undefined,
+        paddingHorizontal: compact ? 0 : 8,
+        paddingVertical: compact ? 0 : 6,
+        alignItems: "center",
+        justifyContent: "center",
         borderRadius: 999,
         borderWidth: 1,
         borderColor: active ? COZY_DOCK_THEME.borderActive : COZY_DOCK_THEME.borderBronze,
