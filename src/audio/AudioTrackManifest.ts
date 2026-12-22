@@ -43,3 +43,6 @@ export const AudioTrackManifest: AudioTrack[] = [
 ];
 
 export const CHIME_SOURCE = require("../../assets/audio/chime.mp3");
+
+/** Bundled lofi loop, used on native when the manifest has no playable stream. */
+export const LOFI_SOURCE = AudioTrackManifest.find((track) => track.id === "lofi")!.source;

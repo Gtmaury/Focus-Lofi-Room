@@ -20,6 +20,7 @@ import {
   pauseTimer,
   remainingMsAt,
   resetTimer,
+  shouldIgnoreHydratedTimer,
   skipPhase,
   startTimer,
   tickTimer,
@@ -92,6 +93,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("en");
   const timerRef = useRef(timer);
   timerRef.current = timer;
+  const interactedRef = useRef(false);
 
   const { playChime } = useMixerEngine(mixer);
   const musicPlayer = useMusicPlayer(mixer);
@@ -109,7 +111,7 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       if (storedScene) setSceneId(resolveSceneId(storedScene));
       setMixer(normalizeMixerState(storedMixer, AudioTrackManifest));
-      if (storedTimer) {
+      if (!shouldIgnoreHydratedTimer(storedTimer, interactedRef.current) && storedTimer) {
         const restored = hydrateTimer(createTimerState(storedTimer), Date.now());
         setTimer(restored.state);
       }
@@ -179,26 +181,38 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
     selectScene,
     timer,
     mode: timerModeOf(timer),
-    setMode: (mode) => setTimer((current) => applyMode(current, mode)),
+    setMode: (mode) => {
+      interactedRef.current = true;
+      setTimer((current) => applyMode(current, mode));
+    },
     displayMs: remainingMsAt(timer, now),
     start: () => {
+      interactedRef.current = true;
       const at = Date.now();
       setNow(at);
       setTimer((current) => startTimer(current, at));
+      void playChime();
     },
     pause: () => {
+      interactedRef.current = true;
       const at = Date.now();
       setNow(at);
       setTimer((current) => pauseTimer(current, at));
     },
     reset: () => {
+      interactedRef.current = true;
       setNow(Date.now());
       setTimer((current) => resetTimer(current));
     },
     skip: () => setTimer((current) => skipPhase(current)),
-    setPreset: (preset) => setTimer((current) => applyPreset(current, preset)),
-    setCustomDurations: (focusMinutes, breakMinutes) =>
-      setTimer((current) => applyCustomDurations(current, focusMinutes, breakMinutes)),
+    setPreset: (preset) => {
+      interactedRef.current = true;
+      setTimer((current) => applyPreset(current, preset));
+    },
+    setCustomDurations: (focusMinutes, breakMinutes) => {
+      interactedRef.current = true;
+      setTimer((current) => applyCustomDurations(current, focusMinutes, breakMinutes));
+    },
     mixer,
     toggleTrack: (id) => setMixer((current) => setTrackEnabled(current, id, !current.tracks[id].enabled)),
     changeVolume: (id, volume) => setMixer((current) => setTrackVolume(current, id, volume)),

@@ -3,8 +3,10 @@ import { Platform } from "react-native";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 
 import bundledManifest from "../../assets/audio/tracks.json";
+import { LOFI_SOURCE } from "@/audio/AudioTrackManifest";
 import { buildQueue, nextPlayableId, nextQueueId, previousQueueId } from "@/audio/musicQueue";
 import { createMusicPlayerState, fallbackState, musicOutputVolume } from "@/audio/musicState";
+import { resolveMusicSource } from "@/audio/playbackPlan";
 import { manifestChanged, playableTracks, validateManifest } from "@/audio/trackManifest";
 import { startSynthTrack } from "@/audio/webSynthFallback";
 import { effectiveVolume } from "@/domain/mixer";
@@ -86,24 +88,54 @@ export function useMusicPlayer(mixer: MixerState) {
       try {
         nativeRef.current.pause();
         nativeRef.current.release();
-      } catch {
-        // already released
+      } catch (error) {
+        console.warn("[audio] could not release the native player", error);
       }
       nativeRef.current = null;
     }
   };
 
   const enterFallback = useCallback(() => {
+    const source = resolveMusicSource(Platform.OS === "web" ? "web" : "native", playerRef.current.queue.length);
+
+    if (source === "bundled") {
+      // Android/iOS: the manifest has no playable stream, so loop the bundled lofi.mp3.
+      setPlayer((current) => fallbackState(current, "bundled"));
+      if (!wantPlayRef.current || targetVolume <= 0) {
+        stopFade();
+        nativeRef.current?.pause();
+        return;
+      }
+      if (!nativeRef.current) {
+        try {
+          const native = createAudioPlayer(LOFI_SOURCE);
+          native.loop = true;
+          native.volume = 0;
+          nativeRef.current = native;
+        } catch (error) {
+          console.warn("[audio] could not load the bundled lofi loop", error);
+          return;
+        }
+      }
+      nativeRef.current.loop = true;
+      try {
+        nativeRef.current.play();
+      } catch (error) {
+        console.warn("[audio] bundled lofi playback failed", error);
+        return;
+      }
+      fadeTo(targetVolume);
+      return;
+    }
+
     stopStream();
-    setPlayer((current) => fallbackState(current));
+    setPlayer((current) => fallbackState(current, "synth"));
     if (!wantPlayRef.current || targetVolume <= 0) {
       stopSynth();
       return;
     }
-    if (Platform.OS === "web") {
-      if (!synthRef.current) synthRef.current = startSynthTrack("lofi", 0);
-      fadeTo(targetVolume);
-    }
+    if (!synthRef.current) synthRef.current = startSynthTrack("lofi", 0);
+    fadeTo(targetVolume);
   }, [targetVolume]);
 
   const playTrack = useCallback(
@@ -143,7 +175,8 @@ export function useMusicPlayer(mixer: MixerState) {
         }
         setPlayer((current) => ({ ...current, status: "playing", currentTrackId: track.id }));
         void persistPrefs(playerRef.current.shuffle, track.id);
-      } catch {
+      } catch (error) {
+        console.warn(`[audio] could not play ${track.id}`, error);
         void failRef.current?.(track.id);
       }
     },
@@ -216,8 +249,8 @@ export function useMusicPlayer(mixer: MixerState) {
             status: nextQueue.length ? (current.status === "fallback" ? "idle" : current.status) : "fallback",
           };
         });
-      } catch {
-        // offline or invalid remote manifest: keep cached/bundled queue
+      } catch (error) {
+        console.warn("[audio] remote track manifest unavailable, keeping the bundled queue", error);
       }
     }
     void boot();

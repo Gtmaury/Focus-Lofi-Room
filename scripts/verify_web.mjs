@@ -127,10 +127,29 @@ async function assertShell(page, label, viewport) {
   if (!stage || stage.width < viewport.width - 2 || stage.height < viewport.height - 2) {
     throw new Error(`${label}: scene is not full bleed`);
   }
-  const scan = await page.getByTestId("crt-scanlines").boundingBox();
-  if (!scan || scan.x > 0.5 || scan.y > 0.5 || scan.width < viewport.width - 1 || scan.height < viewport.height - 1) {
-    throw new Error(`${label}: CRT scanlines are not edge-to-edge (${JSON.stringify(scan)})`);
+  const vignette = await page.getByTestId("crt-vignette").boundingBox();
+  if (!vignette || vignette.width < viewport.width - 1 || vignette.height < viewport.height - 1) {
+    throw new Error(`${label}: CRT vignette is not edge-to-edge (${JSON.stringify(vignette)})`);
   }
+  const overlayNodes = await page.evaluate(() => {
+    const root = document.querySelector("[data-testid='crt-glow']");
+    return root ? root.querySelectorAll("div").length : -1;
+  });
+  if (overlayNodes < 0 || overlayNodes > 4) {
+    throw new Error(`${label}: CRT overlay renders ${overlayNodes} view nodes, expected a lightweight overlay`);
+  }
+  if (await page.getByTestId("crt-scanlines").count()) {
+    throw new Error(`${label}: heavy scanline stack is still rendered`);
+  }
+
+  const activeTab = await page.evaluate(() => {
+    const dock = document.querySelector("[data-testid='bottom-dock']");
+    const dot = document.querySelector("[data-testid='brand-dot']");
+    if (!dock || !dot) return [];
+    const accent = getComputedStyle(dot).backgroundColor;
+    return [...dock.querySelectorAll("svg")].filter((svg) => getComputedStyle(svg).color === accent).length;
+  });
+  if (activeTab !== 0) throw new Error(`${label}: ${activeTab} dock tab(s) look active with no sheet open`);
 
   const locale = await page.getByTestId("locale-toggle").boundingBox();
   if (!locale || locale.width < 44 || locale.height < 44) throw new Error(`${label}: locale toggle below 44px`);

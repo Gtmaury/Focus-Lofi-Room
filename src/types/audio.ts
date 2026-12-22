@@ -29,4 +29,5 @@ export interface MusicPlayerState {
   shuffle: boolean;
   volume: number; // 0..1, bound to existing "Lofi Loop" slider
   muted: boolean; // bound to Master Mute
+  source?: "stream" | "bundled" | "synth"; // which audio source is currently driving the music
 }

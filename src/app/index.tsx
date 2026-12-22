@@ -91,21 +91,6 @@ export default function FocusRoomScreen() {
         />
       ) : null}
 
-      {Platform.OS === "android" ? (
-        <View
-          pointerEvents="none"
-          style={{
-            position: FIXED,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: Math.max(insets.bottom, 48),
-            backgroundColor: "#190F0D",
-            zIndex: 10,
-          }}
-        />
-      ) : null}
-
       <View
         style={{
           position: FIXED,
@@ -198,7 +183,7 @@ export default function FocusRoomScreen() {
       >
         <StitchDock
           theme={theme}
-          active={popover ?? "scenes"}
+          active={popover}
           muted={room.mixer.masterMuted}
           muteLabel={room.t("dockMute")}
           badge={room.tasks.length > 0 ? room.tasks.length : undefined}

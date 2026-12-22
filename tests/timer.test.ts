@@ -5,9 +5,11 @@ import {
   applyMode,
   applyPreset,
   createTimerState,
+  hydrateTimer,
   pauseTimer,
   remainingMsAt,
   resetTimer,
+  shouldIgnoreHydratedTimer,
   skipPhase,
   startTimer,
   tickTimer,
@@ -71,8 +73,7 @@ describe("drift-free Pomodoro timer", () => {
     expect(done.state.remainingMs).toBe(60_000);
   });
 
-  it("maps the Focus, Short, and Long segments onto the timer presets", () => {
-    const focus = applyMode(createTimerState(), "focus");
+  it("maps the Focus, Short, and Long segments onto the timer presets", () => {    const focus = applyMode(createTimerState(), "focus");
     expect(timerModeOf(focus)).toBe("focus");
     expect(focus.focusMinutes).toBe(25);
 
@@ -88,5 +89,43 @@ describe("drift-free Pomodoro timer", () => {
     const custom = applyCustomDurations(long, 30, 7);
     expect(timerModeOf(custom)).toBe("focus");
     expect(applyMode(custom, "long").focusMinutes).toBe(50);
+  });
+});
+
+describe("timer hydration hardening", () => {
+  it("resets a stale idle snapshot with a sub-second remainder to the full phase", () => {
+    const restored = hydrateTimer(createTimerState({ status: "idle", remainingMs: 500 }), 10_000);
+    expect(restored.state.remainingMs).toBe(25 * 60_000);
+    expect(restored.state.status).toBe("idle");
+    expect(shouldIgnoreHydratedTimer({ status: "idle", remainingMs: 500 }, false)).toBe(true);
+  });
+
+  it("resets NaN and negative remainders instead of flashing 00:01", () => {
+    const nan = hydrateTimer(createTimerState({ status: "paused", remainingMs: Number.NaN }), 10_000);
+    expect(nan.state.remainingMs).toBe(25 * 60_000);
+    const negative = hydrateTimer(createTimerState({ status: "paused", remainingMs: -4_000 }), 10_000);
+    expect(negative.state.remainingMs).toBe(25 * 60_000);
+    expect(shouldIgnoreHydratedTimer({ status: "paused", remainingMs: Number.NaN }, false)).toBe(true);
+  });
+
+  it("keeps a healthy paused snapshot so the session resumes where it stopped", () => {
+    const restored = hydrateTimer(createTimerState({ status: "paused", remainingMs: 90_000 }), 10_000);
+    expect(restored.state.remainingMs).toBe(90_000);
+    expect(shouldIgnoreHydratedTimer({ status: "paused", remainingMs: 90_000 }, false)).toBe(false);
+  });
+
+  it("ignores a late hydrated snapshot after the user already pressed Start", () => {
+    const snapshot = { status: "idle" as const, remainingMs: 25 * 60_000 };
+    expect(shouldIgnoreHydratedTimer(snapshot, true)).toBe(true);
+    const started = startTimer(createTimerState(), 5_000);
+    expect(remainingMsAt(started, 5_500)).toBeGreaterThan(25 * 60_000 - 1_000);
+  });
+
+  it("still restores a running session from storage", () => {
+    const running = startTimer(createTimerState(), 1_000);
+    const restored = hydrateTimer(running, 11_000);
+    expect(restored.state.status).toBe("running");
+    expect(restored.state.remainingMs).toBe(25 * 60_000 - 10_000);
+    expect(shouldIgnoreHydratedTimer({ status: "running", remainingMs: 1_490_000 }, false)).toBe(false);
   });
 });

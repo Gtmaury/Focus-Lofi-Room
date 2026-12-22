@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { Animated, Platform, StyleSheet, View } from "react-native";
 
-const SCANLINE_PITCH = 3;
-const SCANLINE_COUNT = 500;
-
+/**
+ * Subtle edge-to-edge CRT treatment: a light corner vignette and a slow refresh band.
+ * The pixel art stays bright — no scanline stack, no dark tint over the scene.
+ */
 export function CrtOverlay({ reducedMotion }: { reducedMotion: boolean }) {
   const roll = useRef(new Animated.Value(0)).current;
 
@@ -28,8 +29,7 @@ export function CrtOverlay({ reducedMotion }: { reducedMotion: boolean }) {
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="crt-glow">
-      <View style={[StyleSheet.absoluteFill, styles.phosphor]} />
-      <Scanlines />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.vignette]} testID="crt-vignette" />
       {reducedMotion ? null : (
         <Animated.View testID="crt-roll" style={[styles.roll, { transform: [{ translateY }] }]} />
       )}
@@ -37,38 +37,19 @@ export function CrtOverlay({ reducedMotion }: { reducedMotion: boolean }) {
   );
 }
 
-function Scanlines() {
-  return (
-    <View testID="crt-scanlines" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scanlines]}>
-      {Array.from({ length: SCANLINE_COUNT }, (_, index) => (
-        <View
-          key={index}
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: index * SCANLINE_PITCH,
-            height: 1,
-            backgroundColor: "rgba(4, 3, 10, 0.92)",
-          }}
-        />
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  phosphor: {
-    backgroundColor: "rgba(232, 150, 66, 0.10)",
+  vignette: {
+    borderWidth: 28,
+    borderColor: "rgba(6, 4, 10, 0.16)",
+    ...(Platform.OS === "web"
+      ? ({ boxShadow: "inset 0 0 90px rgba(6, 4, 10, 0.20)" } as object)
+      : { shadowColor: "#06040a", shadowOpacity: 0.18, shadowRadius: 18 }),
   },
   roll: {
     position: "absolute",
     left: 0,
     right: 0,
-    height: 56,
-    backgroundColor: "rgba(255, 214, 150, 0.14)",
-  },
-  scanlines: {
-    opacity: 0.3,
+    height: 120,
+    backgroundColor: "rgba(255, 226, 180, 0.045)",
   },
 });

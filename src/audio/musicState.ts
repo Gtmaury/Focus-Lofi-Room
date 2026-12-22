@@ -16,11 +16,12 @@ export function musicOutputVolume(state: Pick<MusicPlayerState, "volume" | "mute
   return Math.min(1, Math.max(0, state.volume));
 }
 
-export function fallbackState(state: MusicPlayerState): MusicPlayerState {
+export function fallbackState(state: MusicPlayerState, source: "bundled" | "synth" = "synth"): MusicPlayerState {
   return {
     ...state,
     status: "fallback",
     currentTrackId: null,
+    source,
   };
 }
 

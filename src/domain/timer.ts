@@ -178,7 +178,24 @@ export function hydrateTimer(state: TimerState, now: number): TickResult {
   if (state.status === "running") {
     return tickTimer(state, now);
   }
+  // A stale or sub-second snapshot would flash 00:01 before resetting, so restore a full phase.
+  const remaining = state.remainingMs;
+  if (!Number.isFinite(remaining) || remaining <= 1000) {
+    return { state: { ...state, remainingMs: phaseDurationMs(state) }, completed: false, completedPhase: null };
+  }
   return { state, completed: false, completedPhase: null };
+}
+
+/** A persisted snapshot that is idle/paused with a sub-second remainder is not worth restoring. */
+export function shouldIgnoreHydratedTimer(
+  raw: Partial<TimerState> | null | undefined,
+  interacted: boolean,
+): boolean {
+  if (interacted) return true;
+  if (!raw) return false;
+  if (raw.status === "running") return false;
+  const remaining = raw.remainingMs;
+  return !Number.isFinite(remaining as number) || (remaining as number) <= 1000;
 }
 
 export const TIMER_MODES: Record<TimerMode, { preset: TimerPreset; focus: number; break: number }> = {
