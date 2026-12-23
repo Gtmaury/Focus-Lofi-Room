@@ -1,5 +1,16 @@
 import type { ExpoConfig } from "expo/config";
 
+// Invalid values throw so a Play upload never silently ships as versionCode 1.
+function androidVersionCode(): number {
+  const raw = process.env.ANDROID_VERSION_CODE?.trim();
+  if (!raw) return 1;
+  const code = Number(raw);
+  if (!/^\d+$/.test(raw) || code < 1 || code > 2_100_000_000) {
+    throw new Error(`ANDROID_VERSION_CODE must be an integer from 1 to 2100000000, got "${raw}"`);
+  }
+  return code;
+}
+
 const config: ExpoConfig = {
   name: "Focus Lofi Room",
   slug: "focus-lofi-room",
@@ -14,6 +25,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: "com.gtmaury.focuslofiroom",
+    versionCode: androidVersionCode(),
     adaptiveIcon: {
       backgroundColor: "#190F0D",
       foregroundImage: "./assets/adaptive-icon.png",

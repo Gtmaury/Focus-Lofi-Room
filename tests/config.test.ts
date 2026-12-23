@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import config from "../app.config";
 import { CRT_INTRO_BG } from "../src/domain/crtIntro";
@@ -13,6 +13,8 @@ const REQUIRED_PERMISSIONS = [
 ];
 
 const BLOCKED_PERMISSIONS = ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"];
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("Android permission config", () => {
   it("blocks microphone and overlay permissions so Play review sees only used ones", () => {
@@ -39,6 +41,19 @@ describe("Android permission config", () => {
       (plugin): plugin is [string, Record<string, unknown>] => Array.isArray(plugin) && plugin[0] === "expo-splash-screen",
     );
     expect(splash?.[1]).toEqual({ backgroundColor: CRT_INTRO_BG });
+  });
+
+  it("takes versionCode from ANDROID_VERSION_CODE, defaults to 1, and rejects invalid values", async () => {
+    const versionCodeFor = async (value: string) => {
+      vi.stubEnv("ANDROID_VERSION_CODE", value);
+      vi.resetModules();
+      return (await import("../app.config")).default.android?.versionCode;
+    };
+    expect(await versionCodeFor("")).toBe(1);
+    expect(await versionCodeFor("7")).toBe(7);
+    for (const bad of ["0", "-1", "1.5", "1e3", "abc", "2100000001"]) {
+      await expect(versionCodeFor(bad)).rejects.toThrow("ANDROID_VERSION_CODE");
+    }
   });
 
   it("keeps the adaptive icon and package untouched", () => {
