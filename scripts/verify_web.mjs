@@ -4,8 +4,8 @@ import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
 
 const DIST = new URL("../dist", import.meta.url).pathname;
-const ARTIFACTS = "/opt/cursor/artifacts";
-mkdirSync(ARTIFACTS, { recursive: true });
+const SHOTS = process.env.VERIFY_SHOTS_DIR || "/tmp/verify-web";
+mkdirSync(SHOTS, { recursive: true });
 
 const MIME = {
   ".html": "text/html",
@@ -43,8 +43,19 @@ function startServer() {
     }
     let filePath = join(DIST, url === "/" ? "index.html" : url);
     if (!existsSync(filePath) || statSync(filePath).isDirectory()) filePath = join(DIST, "index.html");
-    res.writeHead(200, { "Content-Type": MIME[extname(filePath)] || "application/octet-stream" });
-    res.end(readFileSync(filePath));
+    const body = readFileSync(filePath);
+    const type = MIME[extname(filePath)] || "application/octet-stream";
+    // Seeking in <audio> needs range requests.
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || "");
+    if (range) {
+      const start = Number(range[1]);
+      const end = range[2] ? Number(range[2]) : body.length - 1;
+      res.writeHead(206, { "Content-Type": type, "Accept-Ranges": "bytes", "Content-Range": `bytes ${start}-${end}/${body.length}` });
+      res.end(body.subarray(start, end + 1));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": type, "Accept-Ranges": "bytes" });
+    res.end(body);
   });
   return new Promise((resolve) => server.listen(4173, "127.0.0.1", () => resolve(server)));
 }
@@ -110,6 +121,262 @@ async function setLocale(page, code) {
   const toggle = page.getByTestId("locale-toggle");
   const current = (await toggle.innerText()).trim().toLowerCase();
   if (current !== code) await toggle.click();
+}
+
+const TRACK_TITLES = ["Warm Fuzz", "Projector Screen", "Wave Maker", "A Little Shade"];
+
+/** Keeps a handle on the detached <audio> elements the app creates. */
+const CAPTURE_AUDIO = () => {
+  const Original = window.Audio;
+  window.__audios = [];
+  window.Audio = function Audio(...args) {
+    const audio = new Original(...args);
+    window.__audios.push(audio);
+    return audio;
+  };
+};
+
+async function assertNoOverlap(page, label, sheetId, viewport) {
+  const card = await rect(page, "pomodoro-card");
+  const sheet = await rect(page, sheetId);
+  const top = await rect(page, "top-bar");
+  if (!card || !sheet) throw new Error(`${label}: missing card or ${sheetId}`);
+  const intersects =
+    sheet.x < card.x + card.width && sheet.x + sheet.width > card.x && sheet.y < card.y + card.height && sheet.y + sheet.height > card.y;
+  if (intersects) throw new Error(`${label}: ${sheetId} intersects the Pomodoro card ${JSON.stringify({ card, sheet })}`);
+  if (sheet.y < top.y + top.height) throw new Error(`${label}: ${sheetId} covers the top bar`);
+  if (viewport.width < 768) {
+    const gap = sheet.y - (card.y + card.height);
+    if (gap < 8) throw new Error(`${label}: ${sheetId} is only ${gap}px below the Pomodoro card`);
+    if (!(await page.getByTestId("pomodoro-collapsed").count())) throw new Error(`${label}: timer did not collapse for ${sheetId}`);
+    return gap;
+  }
+  return null;
+}
+
+const toSeconds = (text) => text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+
+async function assertOverlap(page, label, viewport) {
+  const mobile = viewport.width < 768;
+  const gaps = [];
+  for (const prior of ["pomodoro-expanded", "pomodoro-collapsed"]) {
+    if (prior === "pomodoro-collapsed") await page.getByTestId("timer-collapse").click();
+    for (const running of [false, true]) {
+      if (running) await page.getByTestId("timer-start").click();
+      for (const name of ["mixer", "scenes", "tasks"]) {
+        const before = await page.getByTestId("timer-display").innerText();
+        await page.getByTestId(`dock-${name}`).click();
+        await page.waitForSelector(`[data-testid='popover-${name}']`);
+        await page.waitForTimeout(250);
+        const gap = await assertNoOverlap(page, label, `popover-${name}`, viewport);
+        if (gap != null) gaps.push(gap);
+        if (!running && prior === "pomodoro-expanded") await page.screenshot({ path: `${SHOTS}/${label}_open_${name}.png` });
+        await page.getByTestId("popover-close").click();
+        await page.waitForSelector(`[data-testid='popover-${name}']`, { state: "detached" });
+        if (!(await page.getByTestId(prior).count())) throw new Error(`${label}: ${prior} not restored after ${name}`);
+        const after = await page.getByTestId("timer-display").innerText();
+        const drift = toSeconds(before) - toSeconds(after);
+        if (running ? drift < 0 || drift > 3 : drift !== 0) throw new Error(`${label}: ${name} changed the timer ${before} -> ${after}`);
+        if (running && !(await page.getByTestId("timer-pause").count())) throw new Error(`${label}: ${name} stopped the timer`);
+        if (!running && !(await page.getByTestId("timer-start").count())) throw new Error(`${label}: ${name} started the timer`);
+      }
+      if (running) {
+        await page.getByTestId("timer-pause").click();
+        if (prior === "pomodoro-expanded") await page.getByTestId("timer-reset").click();
+      }
+    }
+  }
+  await page.getByTestId("timer-expand").click();
+  await page.getByTestId("timer-reset").click();
+
+  // Expanding the timer over an open sheet closes the sheet instead of covering it.
+  if (mobile) {
+    await page.getByTestId("dock-mixer").click();
+    await page.getByTestId("timer-expand").click();
+    await page.waitForSelector("[data-testid='popover-mixer']", { state: "detached" });
+    await page.waitForSelector("[data-testid='pomodoro-expanded']");
+  }
+  return gaps.length ? Math.min(...gaps) : null;
+}
+
+async function assertFraming(page, label, viewport) {
+  const tall = viewport.width < 768 && viewport.width / viewport.height < 9 / 16 - 0.005;
+  const art = page.locator("[data-testid^='scene-art-']").last();
+  const info = await art.evaluate((img) => {
+    const box = img.getBoundingClientRect();
+    return { x: box.x, y: box.y, width: box.width, height: box.height, natural: img.naturalWidth / img.naturalHeight, loaded: img.complete && img.naturalWidth > 0 };
+  });
+  if (!info.loaded) throw new Error(`${label}: wallpaper did not load`);
+  if (!tall) {
+    if (Math.abs(info.width - viewport.width) > 1 || Math.abs(info.height - viewport.height) > 1) {
+      throw new Error(`${label}: wallpaper is not full bleed ${JSON.stringify(info)}`);
+    }
+    return;
+  }
+  const croppedX = 1 - viewport.width / info.width;
+  if (Math.abs(info.x) > 1 || Math.abs(croppedX) > 0.005 || Math.abs(info.width / info.height - info.natural) > 0.005) {
+    throw new Error(`${label}: tall framing crops the art ${JSON.stringify(info)}`);
+  }
+}
+
+/** Samples the bands above and below the art with the UI hidden: neither may be a black or flat bar. */
+async function assertNoBars(page, label, viewport) {
+  const art = await page.locator("[data-testid^='scene-art-']").last().boundingBox();
+  const hide = await page.addStyleTag({
+    content: "[data-testid='focus-room'] * { visibility: hidden } [data-testid='scene-stage'], [data-testid='scene-stage'] * { visibility: visible } [data-testid='crt-glow'], [data-testid='crt-glow'] * { visibility: hidden }",
+  });
+  const png = (await page.screenshot()).toString("base64");
+  await hide.evaluate((node) => node.remove());
+  const bands = [
+    { y: 0, height: Math.floor(art.y) },
+    { y: Math.ceil(art.y + art.height), height: Math.floor(viewport.height - art.y - art.height) },
+  ].filter((band) => band.height >= 4);
+  const stats = await page.evaluate(
+    async ({ png, bands }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      return bands.map((band) => {
+        const data = context.getImageData(0, band.y, image.width, band.height).data;
+        const luma = [];
+        for (let i = 0; i < data.length; i += 4) luma.push(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+        const mean = luma.reduce((a, b) => a + b, 0) / luma.length;
+        const deviation = Math.sqrt(luma.reduce((a, b) => a + (b - mean) ** 2, 0) / luma.length);
+        return { mean, deviation };
+      });
+    },
+    { png, bands },
+  );
+  for (const [index, band] of stats.entries()) {
+    // A solid bar has no variation at all; some scenes are legitimately very dark at the edges.
+    if (band.mean < 4 || band.deviation < 1.5) {
+      throw new Error(`${label}: letterbox band ${index} is flat or black ${JSON.stringify(band)}`);
+    }
+  }
+}
+
+async function assertScenes(page, label, viewport) {
+  await page.getByTestId("dock-scenes").click();
+  await page.waitForSelector("[data-testid='popover-scenes']");
+  const text = await page.getByTestId("popover-scenes").innerText();
+  if (/STILL|FIJA/.test(text)) throw new Error(`${label}: STILL badge rendered`);
+  const timings = [];
+  for (const id of [...SCENES.slice(1), SCENES[0]]) {
+    await page.getByTestId(`scene-${id}`).scrollIntoViewIfNeeded();
+    await page.getByTestId(`scene-${id}`).click();
+    const started = Date.now();
+    await page.waitForFunction(
+      (scene) => {
+        const node = document.querySelector(`[data-testid='scene-wallpaper-${scene}']`);
+        return node && getComputedStyle(node).opacity === "1";
+      },
+      id,
+      { timeout: 500, polling: "raf" },
+    );
+    timings.push(Date.now() - started);
+    await page.waitForTimeout(Math.max(0, 500 - (Date.now() - started)));
+    const layers = await page.locator("[data-testid^='scene-wallpaper-']").count();
+    if (layers !== 1) throw new Error(`${label}: ${layers} wallpaper layers remain 500ms after selecting ${id}`);
+    await assertFraming(page, `${label} ${id}`, viewport);
+    if (viewport.width < 768) await assertNoBars(page, `${label} ${id}`, viewport);
+  }
+  await page.getByTestId("popover-close").click();
+  return Math.max(...timings);
+}
+
+async function assertAmbient(page, label) {
+  await page.getByTestId("dock-mixer").click();
+  await page.waitForSelector("[data-testid='popover-mixer']");
+  const read = async (id) => ({
+    percent: await page.getByTestId(`track-${id}-volume-label`).innerText(),
+    value: Number(await page.getByTestId(`track-${id}-volume`).inputValue()),
+    checked: await page.getByTestId(`track-${id}-toggle`).getAttribute("aria-checked"),
+  });
+  const drag = async (id, to) => {
+    const slider = page.getByTestId(`track-${id}-volume`);
+    await slider.scrollIntoViewIfNeeded();
+    const box = await slider.boundingBox();
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * to, y, { steps: 8 });
+    await page.mouse.up();
+  };
+  for (const id of ["rain", "fireplace", "vinyl", "cafe"]) {
+    const start = await read(id);
+    if (start.percent !== "0%" || start.value !== 0 || start.checked !== "false") {
+      throw new Error(`${label}: disabled ${id} reads ${JSON.stringify(start)}`);
+    }
+    await drag(id, 0.6);
+    const dragged = await read(id);
+    const percent = parseInt(dragged.percent, 10);
+    if (percent < 45 || percent > 75 || dragged.checked !== "true") {
+      throw new Error(`${label}: dragging ${id} from zero gave ${JSON.stringify(dragged)}`);
+    }
+    await page.getByTestId(`track-${id}-toggle`).click();
+    const off = await read(id);
+    if (off.percent !== "0%" || off.value !== 0 || off.checked !== "false") {
+      throw new Error(`${label}: toggling ${id} off gave ${JSON.stringify(off)}`);
+    }
+    await page.getByTestId(`track-${id}-toggle`).click();
+    const on = await read(id);
+    if (on.percent !== dragged.percent || on.checked !== "true") {
+      throw new Error(`${label}: toggling ${id} on gave ${JSON.stringify(on)}, expected ${dragged.percent}`);
+    }
+    await drag(id, 0);
+    await page.mouse.move(0, 0);
+    const zero = await read(id);
+    if (zero.percent !== "0%" || zero.checked !== "false") throw new Error(`${label}: dragging ${id} to zero gave ${JSON.stringify(zero)}`);
+  }
+  await page.getByTestId("popover-close").click();
+}
+
+async function assertPlaylist(browser) {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 } });
+  const page = await context.newPage();
+  await page.addInitScript(CAPTURE_AUDIO);
+  const bucket = { consoleErrors: [], pageErrors: [], networkErrors: [] };
+  attachMonitors(page, bucket);
+  await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await setLocale(page, "en");
+  await page.getByTestId("dock-mixer").click();
+  await page.getByTestId("track-lofi-toggle").click();
+  const title = () => page.getByTestId("now-playing-title").innerText();
+  const audio = (fn) => page.evaluate(`(${fn})(window.__audios[window.__audios.length - 1])`);
+  const durations = [];
+  const order = [];
+  for (let i = 0; i < 5; i += 1) {
+    await page.waitForFunction(() => {
+      const a = window.__audios.at(-1);
+      return a && !a.paused && a.duration > 0 && a.currentTime > 0.2;
+    });
+    order.push(await title());
+    const state = await audio("(a) => ({ loop: a.loop, duration: a.duration })");
+    if (state.loop) throw new Error("playlist: a music track is set to loop");
+    durations.push(Math.round(state.duration * 10) / 10);
+    if (i === 4) break;
+    await audio("(a) => { a.currentTime = a.duration - 0.6; }");
+    await page.waitForFunction((previous) => document.querySelector("[data-testid='now-playing-title']").textContent !== previous, order[i], {
+      timeout: 8000,
+    });
+  }
+  const expected = [...TRACK_TITLES, TRACK_TITLES[0]];
+  if (order.join() !== expected.join()) throw new Error(`playlist: auto-advance order ${order.join(" > ")}`);
+  if (durations.some((seconds) => seconds < 60)) throw new Error(`playlist: short track ${durations}`);
+
+  await page.getByTestId("music-play").click();
+  const paused = await title();
+  await audio("(a) => { a.currentTime = a.duration - 0.3; }");
+  await page.waitForTimeout(1500);
+  if ((await title()) !== paused || !(await audio("(a) => a.paused"))) throw new Error("playlist: advanced while paused");
+  if (bucket.consoleErrors.length || bucket.pageErrors.length) throw new Error(`playlist errors: ${JSON.stringify(bucket)}`);
+  await context.close();
+  return { order, durations };
 }
 
 async function assertShell(page, label, viewport) {
@@ -210,22 +477,20 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   if (!scenesBox) throw new Error(`${label}: scenes sheet missing`);
   if (scenesBox.y < topBarBox.y + topBarBox.height - 1) throw new Error(`${label}: scenes sheet overlaps top bar`);
   if (scenesBox.y + scenesBox.height > dockBox.y + 1) throw new Error(`${label}: scenes sheet overlaps dock`);
-  await page.screenshot({ path: `${ARTIFACTS}/${label}_scenes.png` });
+  await page.screenshot({ path: `${SHOTS}/${label}_scenes.png` });
 
   for (const [index, id] of SCENES.entries()) {
     await page.getByTestId(`scene-${id}`).click();
-    await page.waitForTimeout(260);
-    const wallpaper = page.getByTestId(`scene-wallpaper-${id}`);
-    const info = await wallpaper.evaluate((img) => ({ loaded: img.complete && img.naturalWidth > 0, src: img.getAttribute("src") || "" }));
-    if (!info.loaded) throw new Error(`${label}: wallpaper ${id} failed`);
-    if (!info.src.includes(`/scenes/mobile/${id}.webp`)) throw new Error(`${label}: wallpaper ${id} used ${info.src}`);
+    await page.waitForTimeout(520);
+    const src = await page.getByTestId(`scene-art-${id}`).getAttribute("src");
+    if (!src.includes(`/scenes/mobile/${id}.webp`)) throw new Error(`${label}: wallpaper ${id} used ${src}`);
     const accent = await page.getByTestId("timer-start").evaluate((el) => getComputedStyle(el).backgroundColor);
     if (accent !== SCENE_ACCENTS[index]) throw new Error(`${label}: accent for ${id} was ${accent}, expected ${SCENE_ACCENTS[index]}`);
     const dot = await page.getByTestId("brand-dot").evaluate((el) => getComputedStyle(el).backgroundColor);
     if (dot !== accent) throw new Error(`${label}: brand dot ${dot} differs from accent ${accent} for ${id}`);
   }
   await page.getByTestId("scene-atlantean-archive").click();
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(520);
   await page.getByTestId("popover-close").click();
   await page.waitForSelector("[data-testid='popover-scenes']", { state: "detached" });
 
@@ -241,10 +506,9 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   }
   const mixerBox = await rect(page, "popover-mixer");
   if (mixerBox.y + mixerBox.height > dockBox.y + 1) throw new Error(`${label}: mixer sheet overlaps dock`);
-  await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer.png` });
+  await page.screenshot({ path: `${SHOTS}/${label}_mixer.png` });
 
-  // The catalog has four real bundled tracks; chips must render them.
-  for (const id of ["midnight-study", "rainy-kyoto", "starlight-drift", "sunday-espresso"]) {
+  for (const id of ["warm-fuzz", "projector-screen", "wave-maker", "a-little-shade"]) {
     if (!(await page.getByTestId(`track-chip-${id}`).count())) throw new Error(`${label}: missing track chip ${id}`);
   }
 
@@ -262,10 +526,10 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   const prevTitle = await page.getByTestId("now-playing-title").innerText();
   if (prevTitle === nextTitle) throw new Error(`${label}: Previous did not switch tracks`);
 
-  await page.getByTestId("track-chip-sunday-espresso").click();
+  await page.getByTestId("track-chip-a-little-shade").click();
   await page.waitForTimeout(600);
   const chipTitle = await page.getByTestId("now-playing-title").innerText();
-  if (!chipTitle.includes("Sunday Espresso")) throw new Error(`${label}: chip played ${chipTitle}`);
+  if (!chipTitle.includes("A Little Shade")) throw new Error(`${label}: chip played ${chipTitle}`);
 
   const shuffleBefore = await page.getByTestId("music-shuffle").evaluate((el) => getComputedStyle(el).borderTopWidth);
   await page.getByTestId("music-shuffle").click();
@@ -295,8 +559,13 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
     clientHeight: el.clientHeight,
   }));
   if (mixerMetrics.scrollHeight > mixerMetrics.clientHeight + 1) {
-    throw new Error(`${label}: mixer sheet scrolls ${mixerMetrics.scrollHeight} > ${mixerMetrics.clientHeight}`);
+    throw new Error(`${label}: mixer sheet overflows ${mixerMetrics.scrollHeight} > ${mixerMetrics.clientHeight}`);
   }
+  await page.getByTestId("track-cafe-row").scrollIntoViewIfNeeded();
+  const lastRow = await rect(page, "track-cafe-row");
+  const bounded = await rect(page, "popover-mixer");
+  if (lastRow.y + lastRow.height > bounded.y + bounded.height + 1) throw new Error(`${label}: last mixer row is unreachable`);
+  for (const id of ["rain", "vinyl", "cafe"]) await page.getByTestId(`track-${id}-toggle`).click();
   await page.getByTestId("popover-close").click();
   await page.waitForSelector("[data-testid='popover-mixer']", { state: "detached" });
 
@@ -320,7 +589,7 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   await deletes.nth(2).click();
   const tasksBox = await rect(page, "popover-tasks");
   if (tasksBox.y + tasksBox.height > dockBox.y + 1) throw new Error(`${label}: tasks sheet overlaps dock`);
-  await page.screenshot({ path: `${ARTIFACTS}/${label}_tasks.png` });
+  await page.screenshot({ path: `${SHOTS}/${label}_tasks.png` });
   await page.getByTestId("popover-close").click();
   await page.waitForSelector("[data-testid='popover-tasks']", { state: "detached" });
 }
@@ -407,7 +676,7 @@ async function runViewport(browser, viewport, label) {
   const topBarBox = await rect(page, "top-bar");
   const dockBox = await rect(page, "bottom-dock");
   await assertShell(page, label, viewport);
-  await page.screenshot({ path: `${ARTIFACTS}/${label}_home.png` });
+  await page.screenshot({ path: `${SHOTS}/${label}_home.png` });
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   if (overflow) throw new Error(`${label}: horizontal overflow`);
@@ -415,6 +684,10 @@ async function runViewport(browser, viewport, label) {
   const wordmark = await page.getByTestId("wordmark").innerText();
   if (wordmark.trim() !== "Focus Lofi Room") throw new Error(`${label}: wordmark is ${wordmark}`);
 
+  await assertFraming(page, label, viewport);
+  const minGap = await assertOverlap(page, label, viewport);
+  const slowestSceneMs = await assertScenes(page, label, viewport);
+  await assertAmbient(page, label);
   await assertTimer(page, label);
   await assertSheets(page, label, dockBox, topBarBox, viewport);
 
@@ -441,7 +714,7 @@ async function runViewport(browser, viewport, label) {
   for (const word of ["Mezclador de sonido", "Lluvia", "Chimenea", "Vinilo", "Café", "CANALES AMBIENTALES"]) {
     if (!mixerEs.includes(word)) throw new Error(`${label}: mixer missing ${word}`);
   }
-  await page.screenshot({ path: `${ARTIFACTS}/${label}_es.png` });
+  await page.screenshot({ path: `${SHOTS}/${label}_es.png` });
   await page.getByTestId("popover-close").click();
 
   await page.reload({ waitUntil: "networkidle" });
@@ -455,14 +728,14 @@ async function runViewport(browser, viewport, label) {
 
   await page.evaluate(() => localStorage.setItem("focus-lofi:scene", "rainy-night-desk"));
   await page.reload({ waitUntil: "networkidle" });
-  await page.waitForSelector("[data-testid='scene-wallpaper-atlantean-archive']");
-  const fallbackWallpaper = await page.getByTestId("scene-wallpaper-atlantean-archive").evaluate((img) => img.getAttribute("src"));
+  await page.waitForSelector("[data-testid='scene-art-atlantean-archive']");
+  const fallbackWallpaper = await page.getByTestId("scene-art-atlantean-archive").getAttribute("src");
   if (!fallbackWallpaper?.includes("atlantean-archive")) {
     throw new Error(`${label}: legacy stored scene did not fall back (${fallbackWallpaper})`);
   }
 
   await context.close();
-  return { label, bucket, overflow };
+  return { label, bucket, overflow, minGap, slowestSceneMs };
 }
 
 for (const [name, freq] of [
@@ -491,10 +764,18 @@ const browser = await chromium.launch({
 });
 
 try {
-  const desktop = await runViewport(browser, { width: 1280, height: 800 }, "desktop_1280x800");
-  const mobile = await runViewport(browser, { width: 390, height: 844 }, "mobile_390x844");
-  const mobileWide = await runViewport(browser, { width: 412, height: 915 }, "mobile_412x915");
-  const mobileNarrow = await runViewport(browser, { width: 360, height: 800 }, "mobile_360x800");
+  const views = [];
+  for (const [width, height, kind] of [
+    [1280, 800, "desktop"],
+    [360, 780, "mobile"],
+    [412, 915, "mobile"],
+    [390, 844, "mobile"],
+    [360, 800, "mobile"],
+  ]) {
+    views.push(await runViewport(browser, { width, height }, `${kind}_${width}x${height}`));
+    console.log(`passed ${kind}_${width}x${height}`);
+  }
+  const playlist = await assertPlaylist(browser);
 
   const fallbackContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const fallbackPage = await fallbackContext.newPage();
@@ -534,13 +815,14 @@ try {
   if (await page.getByTestId("crt-roll").count()) throw new Error("reduced motion still animates the CRT roll");
   await reduced.close();
 
-  for (const view of [desktop, mobile, mobileWide, mobileNarrow]) {
+  for (const view of views) {
     const unexpectedNetwork = view.bucket.networkErrors.filter((item) => !item.includes("/test-audio/missing.wav"));
     if (view.bucket.consoleErrors.length || view.bucket.pageErrors.length || unexpectedNetwork.length) {
       throw new Error(`${view.label} errors: ${JSON.stringify(view.bucket)}`);
     }
   }
-  console.log(JSON.stringify({ desktop: desktop.label, mobile: mobile.label, ok: true }, null, 2));
+  const summary = views.map(({ label, minGap, slowestSceneMs }) => ({ label, minGap, slowestSceneMs }));
+  console.log(JSON.stringify({ ok: true, views: summary, playlist }, null, 2));
 } finally {
   await browser.close();
   server.close();

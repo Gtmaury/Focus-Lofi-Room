@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { sceneLabel, sceneTagline } from "../src/domain/i18n";
 import { contrastRatio } from "../src/theme/scenePalettes";
 import { DEFAULT_SCENE_ID, resolveSceneId, SCENE_CATALOG, SCENE_IDS } from "../src/scenes/sceneCatalog";
+import { createSceneTransition, SCENE_FADE_MS, type SceneTransitionState } from "../src/scenes/sceneTransition";
+import { ART_ASPECT, frameScene } from "../src/domain/sceneFraming";
 
 describe("six unlocked 9:16 scenes", () => {
   it("ships exactly six free portrait scenes", () => {
@@ -62,5 +64,88 @@ describe("scene persistence fallback", () => {
       expect(resolveSceneId(legacy)).toBe("atlantean-archive");
     }
     expect(resolveSceneId("snowy-alpine-hearth")).toBe("snowy-alpine-hearth");
+  });
+});
+
+describe("scene cross-fade", () => {
+  type Scene = { id: string };
+
+  function setup() {
+    const frames: Array<() => void> = [];
+    const states: SceneTransitionState<Scene>[] = [];
+    const transition = createSceneTransition<Scene>({ id: "a" }, (state) => states.push(state), {
+      frame: (callback) => {
+        frames.push(callback);
+        return () => frames.splice(frames.indexOf(callback), 1);
+      },
+      delay: (callback, ms) => {
+        const timer = setTimeout(callback, ms);
+        return () => clearTimeout(timer);
+      },
+    });
+    return { transition, states, runFrames: () => frames.splice(0).forEach((frame) => frame()), last: () => states[states.length - 1] };
+  }
+
+  it("reaches full visibility and drops the previous scene within 500 ms", () => {
+    vi.useFakeTimers();
+    const { transition, runFrames, last } = setup();
+    transition.show({ id: "b" }, false);
+    expect(last()).toEqual({ current: { id: "b" }, previous: { id: "a" }, visible: false });
+    runFrames();
+    expect(last().visible).toBe(true);
+    vi.advanceTimersByTime(500);
+    expect(last()).toEqual({ current: { id: "b" }, previous: null, visible: true });
+    expect(SCENE_FADE_MS).toBeLessThanOrEqual(500);
+    vi.useRealTimers();
+  });
+
+  it("is still visible when no animation frame is ever delivered", () => {
+    vi.useFakeTimers();
+    const { transition, last } = setup();
+    transition.show({ id: "b" }, false);
+    transition.show({ id: "b" }, false);
+    vi.advanceTimersByTime(500);
+    expect(last()).toEqual({ current: { id: "b" }, previous: null, visible: true });
+    vi.useRealTimers();
+  });
+
+  it("lands on the latest scene when switched mid-fade", () => {
+    vi.useFakeTimers();
+    const { transition, runFrames, last } = setup();
+    transition.show({ id: "b" }, false);
+    transition.show({ id: "c" }, false);
+    runFrames();
+    vi.advanceTimersByTime(500);
+    expect(last()).toEqual({ current: { id: "c" }, previous: null, visible: true });
+    vi.useRealTimers();
+  });
+
+  it("swaps immediately with reduced motion", () => {
+    const { transition, last } = setup();
+    transition.show({ id: "b" }, true);
+    expect(last()).toEqual({ current: { id: "b" }, previous: null, visible: true });
+  });
+});
+
+describe("wallpaper framing", () => {
+  it.each([
+    [360, 780],
+    [412, 915],
+    [1080, 2340],
+  ])("keeps the full art width on a tall %i x %i screen", (width, height) => {
+    const frame = frameScene(width, height);
+    expect(frame).toMatchObject({ mode: "fit-width", width });
+    if (frame.mode !== "fit-width") return;
+    expect(frame.width / frame.height).toBeCloseTo(ART_ASPECT);
+    expect(frame.top).toBeGreaterThan(0);
+  });
+
+  it.each([
+    [1280, 800],
+    [360, 640],
+    [768, 1024],
+    [0, 0],
+  ])("keeps full-bleed cover at %i x %i", (width, height) => {
+    expect(frameScene(width, height)).toEqual({ mode: "cover" });
   });
 });

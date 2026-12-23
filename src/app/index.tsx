@@ -14,7 +14,12 @@ import { sceneLabel } from "@/domain/i18n";
 import { shouldShowTipButton, visibleTipOptions } from "@/domain/tips";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useFocusRoom } from "@/providers/FocusRoomProvider";
-import { computeOverlayLayout } from "@/domain/safeAreaLayout";
+import {
+  computeOverlayLayout,
+  DESKTOP_CARD_WIDTH,
+  planSheet,
+  TIMER_PILL_HEIGHT,
+} from "@/domain/safeAreaLayout";
 import { glassSurface } from "@/theme/glass";
 import { resolveSceneTheme } from "@/theme/scenePalettes";
 import { COZY_DOCK_THEME } from "@/theme/tokens";
@@ -33,6 +38,7 @@ export default function FocusRoomScreen() {
   const [popover, setPopover] = useState<DockPopover | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
   const [timerCollapsed, setTimerCollapsed] = useState(false);
+  const [pillHeight, setPillHeight] = useState(TIMER_PILL_HEIGHT);
   const [focusDismissedId, setFocusDismissedId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -71,10 +77,16 @@ export default function FocusRoomScreen() {
   }, []);
 
   const sideInset = mobile ? 16 : 20;
-  const sheetWidth = mobile ? width - 32 : popover === "scenes" ? 460 : 380;
-  const sheetStyle = mobile
-    ? { left: 16, right: 16 }
-    : { left: "50%" as const, width: sheetWidth, transform: [{ translateX: -sheetWidth / 2 }] };
+  const sheet = popover
+    ? planSheet(
+        layout,
+        { width: layoutReady ? width : 1280, height: layoutReady ? height : 800 },
+        popover === "scenes" ? 460 : 380,
+        pillHeight,
+      )
+    : null;
+  // Derived, so closing the sheet brings back whatever the user had.
+  const showPill = timerCollapsed || Boolean(sheet?.collapseTimer);
 
   return (
     <View testID="focus-room" style={{ flex: 1, backgroundColor: "#120d0a", overflow: "hidden" }}>
@@ -113,12 +125,15 @@ export default function FocusRoomScreen() {
 
       <View
         testID="pomodoro-card"
+        onLayout={(event) => {
+          if (showPill) setPillHeight(event.nativeEvent.layout.height);
+        }}
         style={{
           position: FIXED,
           top: layout.pomodoroTop,
           left: sideInset,
           right: sideInset,
-          maxWidth: mobile ? undefined : 420,
+          maxWidth: mobile ? undefined : DESKTOP_CARD_WIDTH,
           alignSelf: mobile ? undefined : "flex-start",
           zIndex: 30,
         }}
@@ -126,9 +141,13 @@ export default function FocusRoomScreen() {
         <PomodoroCard
           theme={theme}
           mobile={mobile}
-          collapsed={timerCollapsed}
+          collapsed={showPill}
           onCollapse={() => setTimerCollapsed(true)}
-          onExpand={() => setTimerCollapsed(false)}
+          onExpand={() => {
+            // Expanding over an open sheet would overlap it, so the sheet closes first.
+            if (sheet?.collapseTimer) setPopover(null);
+            setTimerCollapsed(false);
+          }}
         />
       </View>
 
@@ -198,14 +217,14 @@ export default function FocusRoomScreen() {
         />
       </View>
 
-      {popover ? (
-        <View style={[{ position: FIXED, bottom: layout.popoverBottom, zIndex: 35 }, sheetStyle]}>
+      {popover && sheet ? (
+        <View testID="sheet-anchor" style={{ position: FIXED, bottom: sheet.bottom, left: sheet.left, width: sheet.width, zIndex: 35 }}>
           {popover === "scenes" ? (
-            <ScenesSheet theme={theme} maxHeight={layout.popoverMaxHeight} onClose={() => setPopover(null)} />
+            <ScenesSheet theme={theme} maxHeight={sheet.maxHeight} onClose={() => setPopover(null)} />
           ) : popover === "mixer" ? (
-            <MixerSheet theme={theme} maxHeight={layout.popoverMaxHeight} onClose={() => setPopover(null)} />
+            <MixerSheet theme={theme} maxHeight={sheet.maxHeight} onClose={() => setPopover(null)} />
           ) : (
-            <TasksSheet theme={theme} maxHeight={layout.popoverMaxHeight} onClose={() => setPopover(null)} />
+            <TasksSheet theme={theme} maxHeight={sheet.maxHeight} onClose={() => setPopover(null)} />
           )}
         </View>
       ) : null}

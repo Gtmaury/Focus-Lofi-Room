@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
-import { Image, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Image, Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
 import { CrtOverlay } from "@/components/CrtOverlay";
+import { frameScene, type SceneFrame } from "@/domain/sceneFraming";
 import type { SceneAsset } from "@/domain/types";
+import { createSceneTransition, SCENE_FADE_MS, type SceneTransitionState } from "@/scenes/sceneTransition";
 
 /** Portrait art (9:16) is used on native and narrow/portrait web viewports. */
 export function usePortraitScene(): boolean {
@@ -26,78 +28,131 @@ export function SceneStage({
   scene: SceneAsset;
   reducedMotion: boolean;
 }) {
-  const [current, setCurrent] = useState(scene);
-  const [previous, setPrevious] = useState<SceneAsset | null>(null);
-  const [fadeIn, setFadeIn] = useState(true);
+  const [transition, setTransition] = useState<SceneTransitionState<SceneAsset>>(() => ({
+    current: scene,
+    previous: null,
+    visible: true,
+  }));
+  const controller = useRef<ReturnType<typeof createSceneTransition<SceneAsset>> | null>(null);
+  controller.current ??= createSceneTransition(scene, setTransition);
+  // Measured after mount, so static export and first client render agree.
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const portrait = usePortraitScene();
 
   useEffect(() => {
-    if (scene.id === current.id) return;
-    setPrevious(current);
-    setCurrent(scene);
-    setFadeIn(reducedMotion);
-    if (reducedMotion) {
-      setPrevious(null);
-      return;
-    }
-    const frame = requestAnimationFrame(() => setFadeIn(true));
-    const done = setTimeout(() => setPrevious(null), 360);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(done);
-    };
-  }, [scene, current, reducedMotion]);
+    controller.current?.show(scene, reducedMotion);
+  }, [scene, reducedMotion]);
+
+  useEffect(() => () => controller.current?.dispose(), []);
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setSize((current) => (current.width === width && current.height === height ? current : { width, height }));
+  };
+
+  const frame: SceneFrame = portrait ? frameScene(size.width, size.height) : { mode: "cover" };
+  const { current, previous, visible } = transition;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none" testID="scene-stage">
-      {previous ? <SceneArt scene={previous} opacity={fadeIn ? 0 : 1} reducedMotion={reducedMotion} portrait={portrait} /> : null}
-      <SceneArt scene={current} opacity={fadeIn ? 1 : 0} reducedMotion={reducedMotion} portrait={portrait} />
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" testID="scene-stage" onLayout={onLayout}>
+      {(previous ? [previous, current] : [current]).map((item) => (
+        <SceneLayer
+          key={item.id}
+          scene={item}
+          opacity={item.id === current.id && !visible ? 0 : 1}
+          reducedMotion={reducedMotion}
+          portrait={portrait}
+          frame={frame}
+        />
+      ))}
       <CrtOverlay reducedMotion={reducedMotion} />
     </View>
   );
 }
 
-function SceneArt({
+function SceneLayer({
   scene,
   opacity,
   reducedMotion,
   portrait,
+  frame,
 }: {
   scene: SceneAsset;
   opacity: number;
   reducedMotion: boolean;
   portrait: boolean;
+  frame: SceneFrame;
 }) {
   if (Platform.OS !== "web") {
-    const source = portrait
-      ? scene.mobileSource ?? scene.source
-      : scene.source;
+    const asset = portrait ? scene.mobileSource ?? scene.source : scene.source;
+    const source = typeof asset === "number" ? asset : { uri: String(asset) };
+    if (frame.mode === "cover") {
+      return <Image source={source} resizeMode="cover" style={[StyleSheet.absoluteFill, { opacity }]} />;
+    }
+    const art = { position: "absolute" as const, left: 0, width: frame.width, height: frame.height };
     return (
-      <Image
-        source={typeof source === "number" ? source : { uri: String(source) }}
-        resizeMode="cover"
-        style={[StyleSheet.absoluteFill, { opacity }]}
-      />
+      <View style={[StyleSheet.absoluteFill, { opacity, overflow: "hidden" }]}>
+        <Image source={source} resizeMode="cover" blurRadius={16} style={StyleSheet.absoluteFill} />
+        <Image source={source} resizeMode="cover" blurRadius={8} style={[art, { top: frame.top - frame.height + 2, transform: [{ scaleY: -1 }] }]} />
+        <Image source={source} resizeMode="cover" blurRadius={8} style={[art, { top: frame.top + frame.height - 2, transform: [{ scaleY: -1 }] }]} />
+        <Image source={source} resizeMode="cover" style={[art, { top: frame.top }]} />
+      </View>
     );
   }
 
   const src = portrait ? portraitWebSrc(scene) : desktopWebSrc(scene);
   return (
-    <img
-      className="scene-fade"
+    <div
       data-testid={`scene-wallpaper-${scene.id}`}
-      src={src}
-      alt={scene.name}
       style={{
         position: "absolute",
         inset: 0,
-        width: "100%",
-        height: "100%",
-        objectFit: "cover",
-        objectPosition: portrait ? "50% 45%" : "50% 48%",
+        overflow: "hidden",
         opacity,
-        transition: reducedMotion ? "none" : "opacity 350ms ease",
+        transition: reducedMotion ? "none" : `opacity ${SCENE_FADE_MS - 60}ms ease`,
       }}
-    />
+    >
+      {frame.mode === "fit-width" ? (
+        <>
+          <img src={src} alt="" style={{ ...webCover, filter: "blur(28px)", transform: "scale(1.15)" }} />
+          <img src={src} alt="" style={webMirror(frame, frame.top - frame.height + MIRROR_OVERLAP)} />
+          <img src={src} alt="" style={webMirror(frame, frame.top + frame.height - MIRROR_OVERLAP)} />
+        </>
+      ) : null}
+      <img
+        data-testid={`scene-art-${scene.id}`}
+        src={src}
+        alt={scene.name}
+        style={
+          frame.mode === "fit-width"
+            ? { position: "absolute", left: 0, top: frame.top, width: "100%", height: frame.height, objectFit: "cover" }
+            : { ...webCover, objectPosition: portrait ? "50% 45%" : "50% 48%" }
+        }
+      />
+    </div>
   );
+}
+
+/** CSS blur fades an element's own edges, so the mirrored copies reach under the art to hide that. */
+const MIRROR_OVERLAP = 20;
+
+const webCover = {
+  position: "absolute" as const,
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  objectFit: "cover" as const,
+};
+
+function webMirror(frame: { height: number }, top: number) {
+  return {
+    position: "absolute" as const,
+    left: 0,
+    top,
+    width: "100%",
+    height: frame.height,
+    objectFit: "cover" as const,
+    transform: "scaleY(-1)",
+    filter: "blur(10px)",
+  };
 }

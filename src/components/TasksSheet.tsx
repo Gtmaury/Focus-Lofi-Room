@@ -31,7 +31,7 @@ export function TasksSheet({
   }
 
   return (
-    <View testID="popover-tasks" style={[glassSurface(theme, 28), { padding: 16, maxHeight }]}>
+    <View testID="popover-tasks" style={[glassSurface(theme, 28), { padding: 16, maxHeight, overflow: "hidden" }]}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", fontSize: 18 }}>{room.t("focusTasks")}</Text>
@@ -79,7 +79,7 @@ export function TasksSheet({
       {room.tasks.length === 0 ? (
         <Text style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 13 }}>{room.t("noTasks")}</Text>
       ) : (
-        <ScrollView testID="task-list" nestedScrollEnabled style={{ maxHeight: 250 }} showsVerticalScrollIndicator={false}>
+        <ScrollView testID="task-list" nestedScrollEnabled style={{ maxHeight: 250, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
           {room.tasks.map((task) => {
             const focused = task.id === activeTask?.id && !task.completed;
             return (

@@ -6,6 +6,7 @@ import { CloseButton } from "@/components/ScenesSheet";
 import { AudioTrackManifest } from "@/audio/AudioTrackManifest";
 import { trackLabel } from "@/domain/i18n";
 import { playableTracks } from "@/audio/trackManifest";
+import { displayVolume } from "@/domain/mixer";
 import { useFocusRoom } from "@/providers/FocusRoomProvider";
 import { glassSurface } from "@/theme/glass";
 import type { SceneTheme } from "@/theme/scenePalettes";
@@ -40,13 +41,13 @@ export function MixerSheet({
   }
 
   return (
-    <View testID="popover-mixer" style={[glassSurface(theme, 28), { padding: 16, maxHeight }]}>
+    <View testID="popover-mixer" style={[glassSurface(theme, 28), { padding: 16, maxHeight, overflow: "hidden" }]}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", fontSize: 18 }}>{room.t("soundMixer")}</Text>
         <CloseButton theme={theme} onPress={onClose} label={room.t("close")} />
       </View>
 
-      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flexShrink: 1 }} nestedScrollEnabled showsVerticalScrollIndicator={false}>
         <View
           testID="now-playing"
           style={{
@@ -173,35 +174,56 @@ export function MixerSheet({
         </View>
 
         {AudioTrackManifest.map((track) => {
-          const state = room.mixer.tracks[track.id];
+          const enabled = room.mixer.tracks[track.id].enabled;
+          const volume = displayVolume(room.mixer, track.id);
+          const label = trackLabel(room.locale, track.id);
           return (
-            <View key={track.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 }}>
+            <View key={track.id} testID={`track-${track.id}-row`} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 }}>
               <Pressable
-                testID={`track-${track.id}-toggle`}
-                accessibilityLabel={trackLabel(room.locale, track.id)}
+                testID={`track-${track.id}-name`}
                 onPress={() => room.toggleTrack(track.id)}
-                style={{ flexDirection: "row", alignItems: "center", gap: 7, width: 108, minHeight: 40 }}
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, width: 92, minHeight: 40 }}
               >
-                <Ionicons
-                  name={CHANNEL_ICONS[track.id]}
-                  size={16}
-                  color={state.enabled ? theme.accent : COZY_DOCK_THEME.textMuted}
-                />
-                <Text numberOfLines={1} style={{ color: state.enabled ? theme.accent : COZY_DOCK_THEME.textPrimary, fontSize: 12, flex: 1 }}>
-                  {trackLabel(room.locale, track.id)}
+                <Ionicons name={CHANNEL_ICONS[track.id]} size={16} color={enabled ? theme.accent : COZY_DOCK_THEME.textMuted} />
+                <Text numberOfLines={2} style={{ color: enabled ? theme.accent : COZY_DOCK_THEME.textPrimary, fontSize: 11, lineHeight: 13, flex: 1 }}>
+                  {label}
                 </Text>
               </Pressable>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <CozySlider
                   testID={`track-${track.id}-volume`}
-                  value={state.volume}
+                  value={volume}
                   onValueChange={(value) => room.changeVolume(track.id, value)}
                   accent={theme.accent}
                 />
               </View>
               <Text testID={`track-${track.id}-volume-label`} style={{ color: COZY_DOCK_THEME.textMuted, fontSize: 11, width: 34, textAlign: "right" }}>
-                {Math.round(state.volume * 100)}%
+                {Math.round(volume * 100)}%
               </Text>
+              <Pressable
+                testID={`track-${track.id}-toggle`}
+                accessibilityRole="switch"
+                accessibilityLabel={label}
+                accessibilityState={{ checked: enabled }}
+                aria-checked={enabled}
+                onPress={() => room.toggleTrack(track.id)}
+                style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center" }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 22,
+                    borderRadius: 11,
+                    borderWidth: 1,
+                    padding: 2,
+                    alignItems: enabled ? "flex-end" : "flex-start",
+                    borderColor: enabled ? theme.accent : COZY_DOCK_THEME.borderBronze,
+                    backgroundColor: enabled ? theme.accent : "rgba(14, 10, 9, 0.7)",
+                  }}
+                >
+                  <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: enabled ? theme.onAccent : COZY_DOCK_THEME.textMuted }} />
+                </View>
+              </Pressable>
             </View>
           );
         })}

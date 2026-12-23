@@ -68,7 +68,7 @@ export function computeOverlayLayout(input: OverlayLayoutInput): OverlayLayout {
       dockBottom: 20,
       dockHeight,
       popoverBottom: Math.max(76, 20 + dockHeight + 12),
-      popoverMaxHeight: Math.max(160, input.height - 76 - topBarBottom - OVERLAY_GAP),
+      popoverMaxHeight: Math.max(160, input.height - Math.max(76, 20 + dockHeight + 12) - topBarBottom - OVERLAY_GAP),
       nowFocusingBottom: 20,
       preserveDesktopWeb: true,
     };
@@ -95,5 +95,53 @@ export function computeOverlayLayout(input: OverlayLayoutInput): OverlayLayout {
     popoverMaxHeight,
     nowFocusingBottom: popoverBottom,
     preserveDesktopWeb: false,
+  };
+}
+
+/** Height of the collapsed timer pill, used until it has been measured. */
+export const TIMER_PILL_HEIGHT = 72;
+export const DESKTOP_CARD_LEFT = 20;
+export const DESKTOP_CARD_WIDTH = 420;
+const BESIDE_GAP = 16;
+
+export type SheetPlan = {
+  /** Show the compact timer pill while the sheet is open. */
+  collapseTimer: boolean;
+  left: number;
+  width: number;
+  bottom: number;
+  maxHeight: number;
+};
+
+/**
+ * Places a dock sheet so it can never cover the Pomodoro card. Phones collapse the timer and
+ * bound the sheet below the pill; wide screens put the sheet beside the card when it fits.
+ */
+export function planSheet(
+  layout: OverlayLayout,
+  screen: { width: number; height: number },
+  desktopSheetWidth: number,
+  pillHeight: number = TIMER_PILL_HEIGHT,
+): SheetPlan {
+  const mobile = screen.width < DESKTOP_WEB_MIN_WIDTH;
+  const width = mobile ? screen.width - 32 : desktopSheetWidth;
+  const centered = mobile ? 16 : (screen.width - width) / 2;
+  const besideLeft = DESKTOP_CARD_LEFT + DESKTOP_CARD_WIDTH + BESIDE_GAP;
+  if (!mobile && besideLeft + width <= screen.width - DESKTOP_CARD_LEFT) {
+    return {
+      collapseTimer: false,
+      left: Math.max(centered, besideLeft),
+      width,
+      bottom: layout.popoverBottom,
+      maxHeight: layout.popoverMaxHeight,
+    };
+  }
+  const pillBottom = layout.pomodoroTop + pillHeight;
+  return {
+    collapseTimer: true,
+    left: centered,
+    width,
+    bottom: layout.popoverBottom,
+    maxHeight: Math.max(0, screen.height - layout.popoverBottom - pillBottom - OVERLAY_GAP),
   };
 }
