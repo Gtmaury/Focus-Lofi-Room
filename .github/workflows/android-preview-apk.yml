@@ -180,6 +180,18 @@ jobs:
               exit 1
             fi
           done
+          AAPT2="$(find "${ANDROID_HOME}/build-tools" -name aapt2 -type f | sort -V | tail -n 1)"
+          if [ -n "$AAPT2" ]; then
+            PERMISSIONS="$("$AAPT2" dump permissions "$APK")"
+            for blocked in RECORD_AUDIO SYSTEM_ALERT_WINDOW READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
+              if grep -q "android.permission.${blocked}" <<< "$PERMISSIONS"; then
+                echo "android.permission.${blocked} is in the APK manifest."
+                exit 1
+              fi
+            done
+          else
+            echo "::warning::aapt2 was not found; skipped the APK permission check."
+          fi
           cp "$APK" focus-lofi-room-android-preview.apk
           echo "Standalone APK verified and copied to focus-lofi-room-android-preview.apk"
 

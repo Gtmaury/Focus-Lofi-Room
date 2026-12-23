@@ -12,12 +12,17 @@ const REQUIRED_PERMISSIONS = [
   "android.permission.RECEIVE_BOOT_COMPLETED",
 ];
 
-const BLOCKED_PERMISSIONS = ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"];
+const BLOCKED_PERMISSIONS = [
+  "android.permission.RECORD_AUDIO",
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.READ_EXTERNAL_STORAGE",
+  "android.permission.WRITE_EXTERNAL_STORAGE",
+];
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe("Android permission config", () => {
-  it("blocks microphone and overlay permissions so Play review sees only used ones", () => {
+  it("blocks microphone, overlay, and external storage permissions so Play review sees only used ones", () => {
     expect(config.android?.blockedPermissions).toEqual(BLOCKED_PERMISSIONS);
   });
 

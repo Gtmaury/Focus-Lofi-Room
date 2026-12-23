@@ -297,7 +297,12 @@ jobs:
               fail(f"versionCode is {version_code}, expected {os.environ['ANDROID_VERSION_CODE']}")
           if target_sdk < 36:
               fail(f"targetSdkVersion {target_sdk} is below 36")
-          for blocked in ("android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"):
+          for blocked in (
+              "android.permission.RECORD_AUDIO",
+              "android.permission.SYSTEM_ALERT_WINDOW",
+              "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WRITE_EXTERNAL_STORAGE",
+          ):
               if blocked in permissions:
                   fail(f"{blocked} is in the manifest")
           if "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" not in permissions:
