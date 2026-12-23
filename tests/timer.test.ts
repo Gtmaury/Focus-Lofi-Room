@@ -78,8 +78,9 @@ describe("drift-free Pomodoro timer", () => {
     expect(focus.focusMinutes).toBe(25);
 
     const short = applyMode(focus, "short");
-    expect(timerModeOf(short)).toBe("focus");
-    expect(short.breakMinutes).toBe(5);
+    expect(timerModeOf(short)).toBe("short");
+    expect(short.focusMinutes).toBe(15);
+    expect(short.breakMinutes).toBe(3);
 
     const long = applyMode(short, "long");
     expect(timerModeOf(long)).toBe("long");
@@ -89,6 +90,25 @@ describe("drift-free Pomodoro timer", () => {
     const custom = applyCustomDurations(long, 30, 7);
     expect(timerModeOf(custom)).toBe("focus");
     expect(applyMode(custom, "long").focusMinutes).toBe(50);
+  });
+
+  it("skips from focus to break and back with the full phase duration", () => {
+    const running = startTimer(createTimerState(), 1_000);
+    const skipped = skipPhase(running);
+    expect(skipped.phase).toBe("break");
+    expect(skipped.status).toBe("idle");
+    expect(skipped.remainingMs).toBe(5 * 60_000);
+    const back = skipPhase(skipped);
+    expect(back.phase).toBe("focus");
+    expect(back.remainingMs).toBe(25 * 60_000);
+  });
+
+  it("applies the 15/3 short preset with a 15 minute focus phase", () => {
+    const short = applyPreset(createTimerState(), "15/3");
+    expect(short.focusMinutes).toBe(15);
+    expect(short.breakMinutes).toBe(3);
+    expect(short.remainingMs).toBe(15 * 60_000);
+    expect(timerModeOf(short)).toBe("short");
   });
 });
 

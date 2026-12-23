@@ -1,23 +1,41 @@
 {
-  "version": 1,
-  "updatedAt": "2026-12-22T00:00:00.000Z",
+  "version": 2,
+  "updatedAt": "2026-12-23T00:00:00.000Z",
   "tracks": [
     {
-      "id": "placeholder-rainy-desk",
-      "title": "Rainy Desk Sketch",
+      "id": "midnight-study",
+      "title": "Midnight Study",
       "artist": "Focus Lofi",
-      "durationSec": 0,
-      "url": "",
+      "durationSec": 40,
+      "url": "/audio/lofi-midnight-study.mp3",
+      "mood": "chill",
+      "tier": "free"
+    },
+    {
+      "id": "rainy-kyoto",
+      "title": "Rainy Kyoto",
+      "artist": "Focus Lofi",
+      "durationSec": 42,
+      "url": "/audio/lofi-rainy-kyoto.mp3",
       "mood": "rainy",
       "tier": "free"
     },
     {
-      "id": "placeholder-night-window",
-      "title": "Night Window Sketch",
+      "id": "starlight-drift",
+      "title": "Starlight Drift",
       "artist": "Focus Lofi",
-      "durationSec": 0,
-      "url": "",
+      "durationSec": 38,
+      "url": "/audio/lofi-starlight-drift.mp3",
       "mood": "night-city",
+      "tier": "free"
+    },
+    {
+      "id": "sunday-espresso",
+      "title": "Sunday Espresso",
+      "artist": "Focus Lofi",
+      "durationSec": 39,
+      "url": "/audio/lofi-sunday-espresso.mp3",
+      "mood": "chill",
       "tier": "free"
     }
   ]

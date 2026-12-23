@@ -7,7 +7,6 @@ export interface Track {
   mood?: "rainy" | "fireplace" | "night-city" | "chill";
   tier?: "free" | "pro"; // reserved for future Pro tier; all playable in MVP
 }
-
 export interface TrackManifest {
   version: number;
   updatedAt: string; // ISO-8601

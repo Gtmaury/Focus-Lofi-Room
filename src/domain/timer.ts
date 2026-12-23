@@ -5,6 +5,7 @@ export const MAX_MINUTES = 180;
 
 export const PRESET_DURATIONS: Record<Exclude<TimerPreset, "custom">, { focus: number; break: number }> = {
   "25/5": { focus: 25, break: 5 },
+  "15/3": { focus: 15, break: 3 },
   "50/10": { focus: 50, break: 10 },
 };
 
@@ -200,13 +201,15 @@ export function shouldIgnoreHydratedTimer(
 
 export const TIMER_MODES: Record<TimerMode, { preset: TimerPreset; focus: number; break: number }> = {
   focus: { preset: "25/5", focus: 25, break: 5 },
-  short: { preset: "25/5", focus: 25, break: 5 },
+  short: { preset: "15/3", focus: 15, break: 3 },
   long: { preset: "50/10", focus: 50, break: 10 },
 };
 
 export function timerModeOf(state: Pick<TimerState, "preset" | "focusMinutes">): TimerMode {
+  if (state.preset === "15/3") return "short";
+  if (state.preset === "50/10") return "long";
   if (state.preset === "custom") return "focus";
-  return state.preset === "50/10" ? "long" : "focus";
+  return "focus";
 }
 
 export function applyMode(state: TimerState, mode: TimerMode): TimerState {

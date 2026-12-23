@@ -39,11 +39,9 @@ export function CrtOverlay({ reducedMotion }: { reducedMotion: boolean }) {
 
 const styles = StyleSheet.create({
   vignette: {
-    borderWidth: 28,
-    borderColor: "rgba(6, 4, 10, 0.16)",
     ...(Platform.OS === "web"
-      ? ({ boxShadow: "inset 0 0 90px rgba(6, 4, 10, 0.20)" } as object)
-      : { shadowColor: "#06040a", shadowOpacity: 0.18, shadowRadius: 18 }),
+      ? ({ boxShadow: "inset 0 0 80px rgba(6, 4, 10, 0.16)" } as object)
+      : { shadowColor: "#06040a", shadowOpacity: 0.14, shadowRadius: 16 }),
   },
   roll: {
     position: "absolute",

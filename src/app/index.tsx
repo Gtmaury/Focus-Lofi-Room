@@ -186,7 +186,7 @@ export default function FocusRoomScreen() {
           active={popover}
           muted={room.mixer.masterMuted}
           muteLabel={room.t("dockMute")}
-          badge={room.tasks.length > 0 ? room.tasks.length : undefined}
+          badge={room.tasks.filter((task) => !task.completed).length || undefined}
           tabs={[
             { id: "scenes", icon: "images-outline", label: room.t("scenes") },
             { id: "mixer", icon: "options-outline", label: room.t("dockMixer") },

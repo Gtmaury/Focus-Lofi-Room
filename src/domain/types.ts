@@ -39,7 +39,7 @@ export interface MixerState {
 
 export type TimerPhase = "focus" | "break";
 export type TimerMode = "focus" | "short" | "long";
-export type TimerPreset = "25/5" | "50/10" | "custom";
+export type TimerPreset = "25/5" | "15/3" | "50/10" | "custom";
 export type TimerStatus = "idle" | "running" | "paused";
 
 export interface TimerState {

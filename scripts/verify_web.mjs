@@ -141,6 +141,8 @@ async function assertShell(page, label, viewport) {
   if (await page.getByTestId("crt-scanlines").count()) {
     throw new Error(`${label}: heavy scanline stack is still rendered`);
   }
+  const frameWidth = await page.getByTestId("crt-vignette").evaluate((el) => getComputedStyle(el).borderWidth);
+  if (parseFloat(frameWidth) > 0) throw new Error(`${label}: CRT overlay still draws a ${frameWidth} dark frame`);
 
   const activeTab = await page.evaluate(() => {
     const dock = document.querySelector("[data-testid='bottom-dock']");
@@ -241,12 +243,51 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   if (mixerBox.y + mixerBox.height > dockBox.y + 1) throw new Error(`${label}: mixer sheet overlaps dock`);
   await page.screenshot({ path: `${ARTIFACTS}/${label}_mixer.png` });
 
+  // The catalog has four real bundled tracks; chips must render them.
+  for (const id of ["midnight-study", "rainy-kyoto", "starlight-drift", "sunday-espresso"]) {
+    if (!(await page.getByTestId(`track-chip-${id}`).count())) throw new Error(`${label}: missing track chip ${id}`);
+  }
+
   await page.getByTestId("track-lofi-toggle").click();
-  await page.waitForTimeout(500);
-  const title = await page.getByTestId("now-playing-title").innerText();
-  if (!title) throw new Error(`${label}: now playing title empty`);
+  await page.waitForTimeout(700);
+  const firstTitle = await page.getByTestId("now-playing-title").innerText();
+  if (!firstTitle || firstTitle.includes("Built-in")) throw new Error(`${label}: now playing read ${firstTitle}`);
+
   await page.getByTestId("music-next").click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(600);
+  const nextTitle = await page.getByTestId("now-playing-title").innerText();
+  if (nextTitle === firstTitle) throw new Error(`${label}: Next did not switch tracks`);
+  await page.getByTestId("music-prev").click();
+  await page.waitForTimeout(600);
+  const prevTitle = await page.getByTestId("now-playing-title").innerText();
+  if (prevTitle === nextTitle) throw new Error(`${label}: Previous did not switch tracks`);
+
+  await page.getByTestId("track-chip-sunday-espresso").click();
+  await page.waitForTimeout(600);
+  const chipTitle = await page.getByTestId("now-playing-title").innerText();
+  if (!chipTitle.includes("Sunday Espresso")) throw new Error(`${label}: chip played ${chipTitle}`);
+
+  const shuffleBefore = await page.getByTestId("music-shuffle").evaluate((el) => getComputedStyle(el).borderTopWidth);
+  await page.getByTestId("music-shuffle").click();
+  await page.waitForTimeout(200);
+  const shuffleAfter = await page.getByTestId("music-shuffle").evaluate((el) => getComputedStyle(el).borderTopWidth);
+  if (shuffleBefore === shuffleAfter) throw new Error(`${label}: Shuffle did not toggle (${shuffleBefore})`);
+  await page.getByTestId("music-shuffle").click();
+  await page.waitForTimeout(200);
+
+  // Pause must stop playback and stay stopped.
+  await page.waitForTimeout(400);
+  await page.getByTestId("music-play").click();
+  await page.waitForTimeout(400);
+  const pauseLabel = await page.getByTestId("music-play").getAttribute("aria-label");
+  if (pauseLabel !== "Start" && pauseLabel !== "Iniciar") throw new Error(`${label}: pause button read ${pauseLabel}`);
+  await page.waitForTimeout(5200);
+  const stillPaused = await page.getByTestId("music-play").getAttribute("aria-label");
+  if (stillPaused !== pauseLabel) {
+    throw new Error(`${label}: music restarted itself after pause (${stillPaused})`);
+  }
+
+  await page.getByTestId("track-rain-toggle").click();
   await page.getByTestId("track-vinyl-toggle").click();
   await page.getByTestId("track-cafe-toggle").click();
   const mixerMetrics = await page.getByTestId("popover-mixer").evaluate((el) => ({
@@ -269,6 +310,8 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   await toggles.nth(0).click();
   const progress = await page.getByTestId("task-progress").innerText();
   if (!progress.includes("1 / 3")) throw new Error(`${label}: task progress read ${progress}`);
+  const badge = await page.getByTestId("dock-tasks").innerText();
+  if (!badge.includes("2")) throw new Error(`${label}: dock badge should count 2 open tasks, read ${badge}`);
   const editButtons = page.locator("[data-testid^='task-edit-btn-']");
   await editButtons.nth(1).click();
   await page.locator("input[data-testid^='task-edit-task-']").fill("Review chapter notes");
@@ -311,6 +354,37 @@ async function assertTimer(page, label) {
   await page.waitForTimeout(200);
   const reset = await page.getByTestId("timer-display").innerText();
   if (reset !== "25:00") throw new Error(`${label}: reset showed ${reset}`);
+
+  // Short mode is a distinct 15/3 preset.
+  await page.getByTestId("mode-short").click();
+  await page.waitForTimeout(150);
+  const shortDisplay = await page.getByTestId("timer-display").innerText();
+  if (shortDisplay !== "15:00") throw new Error(`${label}: Short showed ${shortDisplay}`);
+  const shortBorder = await page.getByTestId("mode-short").evaluate((el) => getComputedStyle(el).borderColor);
+  const mutedBorder = await page.getByTestId("mode-long").evaluate((el) => getComputedStyle(el).borderColor);
+  if (shortBorder === mutedBorder) throw new Error(`${label}: Short did not highlight`);
+  await page.getByTestId("mode-focus").click();
+  await page.waitForTimeout(150);
+
+  // Opening Custom must not disturb a running timer.
+  await page.getByTestId("timer-start").click();
+  await page.waitForTimeout(1200);
+  await page.getByTestId("preset-custom").click();
+  await page.waitForTimeout(1400);
+  if (!(await page.getByTestId("timer-pause").count())) {
+    throw new Error(`${label}: opening Custom stopped the running timer`);
+  }
+  const customDisplay = await page.getByTestId("timer-display").innerText();
+  if (customDisplay === "25:00") throw new Error(`${label}: opening Custom reset the running timer`);
+  await page.getByTestId("preset-custom").click();
+  await page.getByTestId("timer-pause").click();
+
+  // Skip advances the phase.
+  await page.getByTestId("timer-skip").click();
+  await page.waitForTimeout(200);
+  const skipped = await page.getByTestId("timer-display").innerText();
+  if (skipped !== "05:00") throw new Error(`${label}: Skip showed ${skipped}`);
+  await page.getByTestId("timer-reset").click();
 }
 
 async function runViewport(browser, viewport, label) {
@@ -320,6 +394,11 @@ async function runViewport(browser, viewport, label) {
   attachMonitors(page, bucket);
   await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
   await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: "networkidle" });
+  await page.evaluate(() => {
+    localStorage.removeItem("focus-lofi:tracks-manifest");
+    localStorage.removeItem("focus-lofi:music");
+  });
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForSelector("[data-testid='focus-room']");
   await setLocale(page, "en");
@@ -421,21 +500,17 @@ try {
   const fallbackPage = await fallbackContext.newPage();
   const fallbackBucket = { consoleErrors: [], pageErrors: [], networkErrors: [] };
   attachMonitors(fallbackPage, fallbackBucket);
-  testState.manifest = {
-    version: 3,
-    updatedAt: "2026-12-22T12:00:00.000Z",
-    tracks: [{ id: "bad1", title: "Broken", artist: "X", durationSec: 10, url: "http://127.0.0.1:4173/test-audio/missing.wav" }],
-  };
+  testState.manifest = null;
   await fallbackPage.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
   await fallbackPage.evaluate(() => localStorage.clear());
   await fallbackPage.reload({ waitUntil: "networkidle" });
   await setLocale(fallbackPage, "en");
   await fallbackPage.getByTestId("dock-mixer").click();
   await fallbackPage.getByTestId("track-lofi-toggle").click();
-  await fallbackPage.waitForTimeout(800);
+  await fallbackPage.waitForTimeout(900);
   const fallbackTitle = await fallbackPage.getByTestId("now-playing-title").innerText();
-  if (!fallbackTitle.includes("Built-in synth")) {
-    throw new Error(`fallback title was ${fallbackTitle}`);
+  if (fallbackTitle.includes("Built-in synth")) {
+    throw new Error(`bundled catalog fell back to the synth: ${fallbackTitle}`);
   }
   const unexpectedFallbackConsole = fallbackBucket.consoleErrors.filter(
     (item) => !item.includes("404") && !item.includes("missing.wav"),

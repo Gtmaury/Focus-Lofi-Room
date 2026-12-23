@@ -34,6 +34,11 @@ export function MixerSheet({
   const title = room.currentTrack?.title ?? room.t("builtInSynth");
   const subtitle = room.currentTrack ? `${room.currentTrack.artist} · LO-FI BEATS` : room.t("nowPlaying");
 
+  function toggleMusic() {
+    if (!room.mixer.tracks.lofi.enabled) room.toggleTrack("lofi");
+    else room.toggleMusic();
+  }
+
   return (
     <View testID="popover-mixer" style={[glassSurface(theme, 28), { padding: 16, maxHeight }]}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
@@ -85,10 +90,7 @@ export function MixerSheet({
             <Pressable
               testID="music-play"
               accessibilityLabel={playing ? room.t("pause") : room.t("start")}
-              onPress={() => {
-                if (!room.mixer.tracks.lofi.enabled) room.toggleTrack("lofi");
-                else room.toggleMusic();
-              }}
+              onPress={toggleMusic}
               style={{
                 width: 44,
                 height: 44,
@@ -101,6 +103,14 @@ export function MixerSheet({
               <Ionicons name={playing ? "pause" : "play"} size={20} color={theme.onAccent} />
             </Pressable>
             <PlayerButton testID="music-next" label={room.t("nextTrack")} icon="play-skip-forward" onPress={room.nextTrack} />
+            <PlayerButton
+              testID="music-shuffle"
+              label={room.t("shuffle")}
+              icon="shuffle"
+              active={room.music.shuffle}
+              accent={theme.accent}
+              onPress={room.toggleShuffle}
+            />
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -113,8 +123,7 @@ export function MixerSheet({
                   onPress={() => {
                     if (!room.mixer.tracks.lofi.enabled) room.toggleTrack("lofi");
                     room.playTrack(track.id);
-                  }}
-                  style={{
+                  }}                  style={{
                     paddingHorizontal: 12,
                     height: 34,
                     borderRadius: 999,
@@ -206,20 +215,34 @@ function PlayerButton({
   label,
   icon,
   onPress,
+  active = false,
+  accent,
 }: {
   testID: string;
   label: string;
-  icon: "play-skip-back" | "play-skip-forward";
+  icon: "play-skip-back" | "play-skip-forward" | "shuffle";
   onPress: () => void;
+  active?: boolean;
+  accent?: string;
 }) {
   return (
     <Pressable
       testID={testID}
       accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" }}
+      style={{
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: active ? 1 : 0,
+        borderColor: accent ?? "transparent",
+        backgroundColor: active && accent ? `${accent}22` : "transparent",
+      }}
     >
-      <Ionicons name={icon} size={18} color={COZY_DOCK_THEME.textPrimary} />
+      <Ionicons name={icon} size={18} color={active && accent ? accent : COZY_DOCK_THEME.textPrimary} />
     </Pressable>
   );
 }

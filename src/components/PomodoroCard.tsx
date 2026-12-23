@@ -65,15 +65,15 @@ export function PomodoroCard({
   }
 
   return (
-    <View testID="pomodoro-expanded" style={[glassSurface(theme), { padding: 18, gap: 14 }]}>
+    <View testID="pomodoro-expanded" style={[glassSurface(theme), { padding: mobile ? 14 : 18, gap: mobile ? 10 : 14 }]}>
       <View
         style={{
           flexDirection: "row",
           backgroundColor: "rgba(18, 13, 11, 0.72)",
           borderRadius: 999,
-          padding: 4,
-          gap: 4,
-          height: 48,
+          padding: 3,
+          gap: 3,
+          height: mobile ? 42 : 48,
         }}
       >
         {MODES.map((mode) => {
@@ -108,7 +108,7 @@ export function PomodoroCard({
         })}
       </View>
 
-      <Text testID="timer-display" style={[digits, { textAlign: "center", fontSize: mobile ? 62 : 56 }]}>
+      <Text testID="timer-display" style={[digits, { textAlign: "center", fontSize: mobile ? 52 : 56 }]}>
         {formatTimerDisplay(room.displayMs)}
       </Text>
 
@@ -119,7 +119,7 @@ export function PomodoroCard({
           onPress={running ? room.pause : room.start}
           style={{
             flex: 1,
-            height: 52,
+            height: 50,
             borderRadius: 999,
             flexDirection: "row",
             alignItems: "center",
@@ -135,25 +135,35 @@ export function PomodoroCard({
           testID="timer-reset"
           accessibilityLabel={room.t("reset")}
           onPress={room.reset}
-          style={[circle(52), { borderColor: COZY_DOCK_THEME.borderBronze }]}
+          style={[circle(50), { borderColor: COZY_DOCK_THEME.borderBronze }]}
         >
-          <Ionicons name="refresh" size={22} color={COZY_DOCK_THEME.textPrimary} />
+          <Ionicons name="refresh" size={21} color={COZY_DOCK_THEME.textPrimary} />
+        </Pressable>
+        <Pressable
+          testID="timer-skip"
+          accessibilityLabel={room.t("skip")}
+          onPress={room.skip}
+          style={[circle(50), { borderColor: COZY_DOCK_THEME.borderBronze }]}
+        >
+          <Ionicons name="play-skip-forward" size={21} color={COZY_DOCK_THEME.textPrimary} />
         </Pressable>
         <Pressable
           testID="timer-collapse"
           accessibilityLabel={room.t("collapseTimer")}
           onPress={onCollapse}
-          style={[circle(52), { borderColor: COZY_DOCK_THEME.borderBronze }]}
+          style={[circle(50), { borderColor: COZY_DOCK_THEME.borderBronze }]}
         >
-          <Ionicons name="chevron-up" size={22} color={COZY_DOCK_THEME.textPrimary} />
+          <Ionicons name="chevron-up" size={21} color={COZY_DOCK_THEME.textPrimary} />
         </Pressable>
       </View>
 
       <Pressable
         testID="preset-custom"
         onPress={() => {
+          // Opening the custom panel never touches a running timer; Apply commits the values.
           setCustomOpen((open) => !open);
-          if (!customOpen) room.setPreset("custom");
+          setCustomFocus(String(room.timer.focusMinutes));
+          setCustomBreak(String(room.timer.breakMinutes));
         }}
         style={{ alignSelf: "center", paddingHorizontal: 10, paddingVertical: 4 }}
       >
@@ -165,7 +175,7 @@ export function PomodoroCard({
         </Text>
       </Pressable>
 
-      {customOpen || room.timer.preset === "custom" ? (
+      {customOpen ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
           <TextInput
             testID="custom-focus"
@@ -184,7 +194,10 @@ export function PomodoroCard({
           />
           <Pressable
             testID="apply-custom"
-            onPress={() => room.setCustomDurations(Number(customFocus), Number(customBreak))}
+            onPress={() => {
+              room.setCustomDurations(Number(customFocus), Number(customBreak));
+              setCustomOpen(false);
+            }}
             style={{ height: 40, paddingHorizontal: 16, borderRadius: 999, backgroundColor: theme.accent, justifyContent: "center" }}
           >
             <Text style={{ color: theme.onAccent, fontWeight: "700", fontSize: 13 }}>{room.t("apply")}</Text>

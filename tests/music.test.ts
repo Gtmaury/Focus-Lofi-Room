@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { BUNDLED_TRACKS, bundledTrackById } from "../src/audio/bundledTracks";
 import { buildQueue, nextPlayableId, nextQueueId, previousQueueId } from "../src/audio/musicQueue";
 import { createMusicPlayerState, fallbackState, musicOutputVolume } from "../src/audio/musicState";
+import { isPlaybackPaused, nextStatusAfterPause, nextStatusAfterPlay } from "../src/audio/playbackPlan";
 import { manifestChanged, playableTracks, validateManifest } from "../src/audio/trackManifest";
 
 const valid = {
@@ -28,6 +30,68 @@ describe("track manifest validation", () => {
     expect(manifestChanged(current, { ...current, version: 3 })).toBe(true);
     expect(manifestChanged(current, { ...current, updatedAt: "2026-12-23T00:00:00.000Z" })).toBe(true);
     expect(manifestChanged(current, current)).toBe(false);
+  });
+});
+
+describe("bundled lo-fi catalog", () => {
+  it("ships four real titled tracks with bundled sources and web URLs", () => {
+    expect(BUNDLED_TRACKS.map((track) => track.title)).toEqual([
+      "Midnight Study",
+      "Rainy Kyoto",
+      "Starlight Drift",
+      "Sunday Espresso",
+    ]);
+    for (const track of BUNDLED_TRACKS) {
+      expect(track.artist).toBe("Focus Lofi");
+      expect(track.url).toBe(`/audio/lofi-${track.id}.mp3`);
+      expect(track.durationSec).toBeGreaterThanOrEqual(30);
+    }
+  });
+
+  it("resolves tracks by id and never reports the synth placeholder title", () => {
+    expect(bundledTrackById("rainy-kyoto")?.title).toBe("Rainy Kyoto");
+    expect(bundledTrackById("missing")).toBeNull();
+    for (const track of BUNDLED_TRACKS) {
+      expect(track.title).not.toBe("Built-in synth");
+    }
+  });
+});
+
+describe("bundled queue navigation", () => {
+  const ids = BUNDLED_TRACKS.map((track) => track.id);
+
+  it("moves to the next and previous bundled track and wraps", () => {
+    expect(nextQueueId(ids, "midnight-study")).toBe("rainy-kyoto");
+    expect(previousQueueId(ids, "midnight-study")).toBe("sunday-espresso");
+    expect(nextPlayableId(ids, "rainy-kyoto", [])).toBe("starlight-drift");
+  });
+
+  it("switches directly to a selected track", () => {
+    const selected = bundledTrackById("sunday-espresso");
+    expect(selected?.id).toBe(ids[3]);
+    expect(playableTracks(validateManifest({ version: 1, updatedAt: "x", tracks: BUNDLED_TRACKS }))).toHaveLength(4);
+  });
+
+  it("keeps shuffle from repeating the current track", () => {
+    const queue = buildQueue(ids, true, "starlight-drift", () => 0);
+    expect(queue).toHaveLength(4);
+    expect(queue[0]).not.toBe("starlight-drift");
+    expect([...queue].sort()).toEqual([...ids].sort());
+  });
+});
+
+describe("pause stays paused", () => {
+  it("treats a paused player as paused even while the channel is enabled", () => {
+    expect(isPlaybackPaused("paused")).toBe(true);
+    expect(isPlaybackPaused("playing")).toBe(false);
+    expect(nextStatusAfterPause()).toBe("paused");
+    expect(nextStatusAfterPlay()).toBe("playing");
+  });
+
+  it("does not let a status change restart playback", () => {
+    const state = createMusicPlayerState({ status: "paused", currentTrackId: "midnight-study" });
+    expect(state.status).toBe("paused");
+    expect(isPlaybackPaused(state.status)).toBe(true);
   });
 });
 
