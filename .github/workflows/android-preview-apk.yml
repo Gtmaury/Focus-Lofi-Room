@@ -1,0 +1,318 @@
+name: Android preview APK
+
+on:
+  push:
+    branches:
+      - main
+      - cursor/focus-lofi-room-mvp-d6d9
+  workflow_dispatch:
+
+concurrency:
+  group: android-preview-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+      APPETIZE_PUBLIC_KEY: ${{ vars.APPETIZE_PUBLIC_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://lrpsifbgtszhohqokkfu.supabase.co' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          # Gradle does not read Maven settings.xml for plugin resolution.
+          # Leave the runner Maven settings untouched.
+          overwrite-settings: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Android SDK components
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_HOME:-}" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+            echo "ANDROID_HOME=${ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
+            export ANDROID_HOME="${ANDROID_SDK_ROOT}"
+          fi
+          if [ -z "${ANDROID_HOME:-}" ]; then
+            echo "ANDROID_HOME is not set on this runner."
+            exit 1
+          fi
+          echo "Using Android SDK at ${ANDROID_HOME}"
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            echo "Android SDK licenses accepted. Gradle will use the compileSdk, buildTools, and NDK versions from the Expo prebuild."
+          else
+            echo "sdkmanager was not found; relying on the preinstalled Android SDK and Gradle auto-download."
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Android project
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          CI: "1"
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Prepare Gradle plugin resolution
+        run: |
+          set -euo pipefail
+          java -version
+          # React Native's included Gradle plugin asks Maven Central and Google
+          # before the Plugin Portal. The foojay marker exists only on the
+          # Plugin Portal, so query that repository first and confirm it is reachable.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          pattern = re.compile(
+              r"repositories\s*\{\s*mavenCentral\(\)\s*google\(\)\s*gradlePluginPortal\(\)\s*\}",
+              re.M,
+          )
+          replacement = "repositories {\n    gradlePluginPortal()\n    mavenCentral()\n    google()\n  }"
+
+          for path in (
+              Path("node_modules/@react-native/gradle-plugin/settings.gradle.kts"),
+              Path("node_modules/expo-modules-autolinking/android/expo-gradle-plugin/settings.gradle.kts"),
+          ):
+              text = path.read_text()
+              updated, count = pattern.subn(replacement, text, count=1)
+              if count != 1:
+                  raise SystemExit(f"Unexpected pluginManagement repositories in {path}")
+              path.write_text(updated)
+              print(f"Plugin Portal is first in {path}")
+          PY
+          portal="https://plugins.gradle.org/m2"
+          for url in \
+            "$portal/org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.module" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.pom" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.jar"
+          do
+            ok=0
+            for attempt in 1 2 3 4 5; do
+              if curl -fsSL --retry 3 --retry-delay 2 "$url" -o /dev/null; then
+                echo "Fetched $url"
+                ok=1
+                break
+              fi
+              echo "Plugin Portal fetch failed for $url (attempt $attempt)"
+              sleep $((attempt * 3))
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "Could not fetch $url from the Gradle Plugin Portal."
+              exit 1
+            fi
+          done
+
+      - name: Build standalone release APK
+        working-directory: android
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          CI: "1"
+        run: |
+          chmod +x ./gradlew
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=arm64-v8a; then
+              exit 0
+            fi
+            echo "Gradle assembleRelease failed on attempt $attempt"
+            attempt=$((attempt + 1))
+            sleep 10
+          done
+          exit 1
+
+      - name: Verify standalone APK
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "Expected APK was not produced at ${APK}"
+            exit 1
+          fi
+          SIZE_BYTES="$(wc -c < "$APK" | tr -d ' ')"
+          SIZE_MB="$(awk -v bytes="$SIZE_BYTES" 'BEGIN { printf "%.2f", bytes / 1024 / 1024 }')"
+          echo "APK size: ${SIZE_BYTES} bytes (${SIZE_MB} MB)"
+          if [ "$SIZE_BYTES" -le $((10 * 1024 * 1024)) ]; then
+            echo "APK is not larger than 10 MB."
+            exit 1
+          fi
+          if [ "$SIZE_BYTES" -ge 52428800 ]; then
+            echo "APK is not strictly smaller than 50 MB."
+            exit 1
+          fi
+          unzip -t "$APK" >/dev/null
+          if ! unzip -l "$APK" | grep -q "assets/index.android.bundle"; then
+            echo "APK is missing assets/index.android.bundle, so it is not a standalone bundle."
+            exit 1
+          fi
+          if ! unzip -l "$APK" | grep -q "lib/arm64-v8a/"; then
+            echo "APK is missing lib/arm64-v8a/."
+            exit 1
+          fi
+          for abi in armeabi-v7a x86 x86_64; do
+            if unzip -l "$APK" | grep -q "lib/${abi}/"; then
+              echo "APK unexpectedly contains lib/${abi}/."
+              exit 1
+            fi
+          done
+          AAPT2="$(find "${ANDROID_HOME}/build-tools" -name aapt2 -type f | sort -V | tail -n 1)"
+          if [ -n "$AAPT2" ]; then
+            PERMISSIONS="$("$AAPT2" dump permissions "$APK")"
+            for blocked in RECORD_AUDIO SYSTEM_ALERT_WINDOW READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
+              if grep -q "android.permission.${blocked}" <<< "$PERMISSIONS"; then
+                echo "android.permission.${blocked} is in the APK manifest."
+                exit 1
+              fi
+            done
+          else
+            echo "::warning::aapt2 was not found; skipped the APK permission check."
+          fi
+          cp "$APK" focus-lofi-room-android-preview.apk
+          echo "Standalone APK verified and copied to focus-lofi-room-android-preview.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: focus-lofi-room-android-preview
+          path: focus-lofi-room-android-preview.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish rolling Android preview release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK="focus-lofi-room-android-preview.apk"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/android-preview/${APK}"
+          NOTES="Rolling standalone Android preview APK for commit ${GITHUB_SHA}. Direct download: ${DOWNLOAD_URL}"
+          if gh release view android-preview >/dev/null 2>&1; then
+            gh release edit android-preview --title "Android Preview APK (Rolling)" --notes "$NOTES" --prerelease
+            gh release upload android-preview "$APK" --clobber
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/android-preview" -f sha="${GITHUB_SHA}" -F force=true
+          else
+            gh release create android-preview "$APK" --prerelease --target "${GITHUB_SHA}" --title "Android Preview APK (Rolling)" --notes "$NOTES"
+          fi
+          {
+            echo
+            echo "### Direct APK download"
+            echo
+            echo "- ${DOWNLOAD_URL}"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write build summary
+        run: |
+          {
+            echo "## Android preview APK"
+            echo
+            echo "- Artifact: \`focus-lofi-room-android-preview\`"
+            echo "- File: \`focus-lofi-room-android-preview.apk\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Download the artifact from this workflow run, then install it on a device or emulator."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK to Supabase Storage
+        if: ${{ env.SUPABASE_SERVICE_ROLE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          APK_PATH="focus-lofi-room-android-preview.apk"
+          ENDPOINT="${SUPABASE_URL}/storage/v1/object/focus-lofi-releases/focus-lofi-room-android-preview.apk"
+          PUBLIC_URL="${SUPABASE_URL}/storage/v1/object/public/focus-lofi-releases/focus-lofi-room-android-preview.apk"
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "x-upsert: true" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@${APK_PATH}" \
+            "$ENDPOINT" >/dev/null
+          echo "Uploaded preview APK to Supabase Storage."
+          {
+            echo
+            echo "### Supabase Storage APK"
+            echo
+            echo "- ${PUBLIC_URL}"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note skipped Supabase Storage upload
+        if: ${{ env.SUPABASE_SERVICE_ROLE_KEY == '' }}
+        run: |
+          set -euo pipefail
+          echo "Supabase Storage upload skipped until SUPABASE_SERVICE_ROLE_KEY is added to GitHub Actions secrets."
+          {
+            echo
+            echo "### Supabase Storage APK"
+            echo
+            echo "- Upload skipped until \`SUPABASE_SERVICE_ROLE_KEY\` is added to GitHub Actions secrets."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK to Appetize.io
+        if: ${{ env.APPETIZE_API_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${APPETIZE_PUBLIC_KEY}" ]; then
+            ENDPOINT="https://api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}"
+          else
+            ENDPOINT="https://api.appetize.io/v1/apps"
+          fi
+          RESPONSE_FILE="$(mktemp)"
+          HTTP_CODE="$(
+            curl --silent --show-error \
+              --output "$RESPONSE_FILE" \
+              --write-out "%{http_code}" \
+              -u "${APPETIZE_API_TOKEN}:" \
+              -H "X-API-KEY: ${APPETIZE_API_TOKEN}" \
+              -F "platform=android" \
+              -F "file=@focus-lofi-room-android-preview.apk" \
+              "$ENDPOINT"
+          )"
+          if [ "$HTTP_CODE" -ge 400 ]; then
+            echo "Appetize upload failed with HTTP ${HTTP_CODE}."
+            # Print the response body only; never echo the API token.
+            cat "$RESPONSE_FILE"
+            echo
+            exit 1
+          fi
+          PUBLIC_KEY="$(jq -r '.publicKey // empty' "$RESPONSE_FILE")"
+          if [ -z "$PUBLIC_KEY" ]; then
+            echo "Appetize upload succeeded but the response did not include publicKey."
+            cat "$RESPONSE_FILE"
+            echo
+            exit 1
+          fi
+          PREVIEW_URL="https://appetize.io/app/${PUBLIC_KEY}"
+          echo "Appetize preview: ${PREVIEW_URL}"
+          {
+            echo
+            echo "### Appetize.io preview"
+            echo
+            echo "- Preview: ${PREVIEW_URL}"
+            echo "- Artifact: \`focus-lofi-room-android-preview\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
