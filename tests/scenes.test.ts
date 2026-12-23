@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { sceneLabel, sceneTagline } from "../src/domain/i18n";
+import { sceneLabel, sceneShortLabel, sceneTagline } from "../src/domain/i18n";
+import { artRect, motionBox, SCENE_MOTION, sceneParticles } from "../src/scenes/sceneMotion";
 import { contrastRatio } from "../src/theme/scenePalettes";
 import { DEFAULT_SCENE_ID, resolveSceneId, SCENE_CATALOG, SCENE_IDS } from "../src/scenes/sceneCatalog";
 import { createSceneTransition, SCENE_FADE_MS, type SceneTransitionState } from "../src/scenes/sceneTransition";
@@ -147,5 +148,57 @@ describe("wallpaper framing", () => {
     [0, 0],
   ])("keeps full-bleed cover at %i x %i", (width, height) => {
     expect(frameScene(width, height)).toEqual({ mode: "cover" });
+  });
+});
+
+describe("per-scene ambient motion", () => {
+  it("gives every scene its own kind within the particle budget", () => {
+    expect(SCENE_IDS.map((id) => SCENE_MOTION[id].kind)).toEqual(["bubbles", "rain", "light-streaks", "sunbeams", "embers", "snow"]);
+    for (const id of SCENE_IDS) {
+      const { density, region } = SCENE_MOTION[id];
+      // Two scenes overlap during a cross-fade, so half of the 40 particle budget each.
+      expect(density).toBeLessThanOrEqual(20);
+      expect(region.x + region.width).toBeLessThanOrEqual(1);
+      expect(region.y + region.height).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("spreads particles the same way on every render", () => {
+    const particles = sceneParticles(20);
+    expect(particles).toEqual(sceneParticles(20));
+    expect(particles).toHaveLength(20);
+    for (const { x, y, size, phase } of particles) {
+      for (const value of [x, y, size, phase]) {
+        expect(value).toBeGreaterThanOrEqual(0);
+        expect(value).toBeLessThan(1);
+      }
+    }
+  });
+
+  it.each([
+    [360, 780],
+    [412, 915],
+    [360, 640],
+    [1280, 800],
+  ])("keeps every scene's motion on screen at %i x %i", (width, height) => {
+    const stage = { width, height };
+    const art = artRect(stage, frameScene(width, height), 0.48);
+    expect(art.width / art.height).toBeCloseTo(ART_ASPECT);
+    for (const id of SCENE_IDS) {
+      const box = motionBox(SCENE_MOTION[id].region, art, stage);
+      expect(box.width).toBeGreaterThan(40);
+      expect(box.height).toBeGreaterThan(40);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+    }
+  });
+
+  it("has a short picker name for every scene in both languages", () => {
+    for (const id of SCENE_IDS) {
+      for (const locale of ["en", "es"] as const) {
+        expect(sceneShortLabel(locale, id)).not.toBe(id);
+        expect(sceneShortLabel(locale, id).length).toBeLessThanOrEqual(13);
+      }
+    }
   });
 });

@@ -27,7 +27,6 @@ export const I18N = {
     focusTasks: "Focus Tasks",
     ambientChannels: "AMBIENT CHANNELS",
     muteAll: "Mute All",
-    loopBadge: "LOOP",
     doneCount: "done",
     soundMixer: "Sound Mixer",
     masterMute: "Master mute",
@@ -52,6 +51,13 @@ export const I18N = {
     sceneGreenhouse: "Greenhouse Observatory",
     sceneSunset: "Sunset Rooftop Café",
     sceneAlpine: "Snowy Alpine Hearth",
+    shortAtlantean: "Atlantis",
+    shortKyoto: "Kyoto Alley",
+    shortTrain: "Night Train",
+    shortGreenhouse: "Greenhouse",
+    shortSunset: "Rooftop Café",
+    shortAlpine: "Alpine Cabin",
+    activeBadge: "Active",
     taglineAtlantean: "Sunken shelves, teal light, and a quiet study.",
     taglineKyoto: "Lantern glow and rain on the alley stones.",
     taglineTrain: "A sleeper car gliding through the dark.",
@@ -96,7 +102,6 @@ export const I18N = {
     focusTasks: "Tareas de enfoque",
     ambientChannels: "CANALES AMBIENTALES",
     muteAll: "Silenciar todo",
-    loopBadge: "BUCLE",
     doneCount: "hechas",
     soundMixer: "Mezclador de sonido",
     masterMute: "Silenciar todo",
@@ -121,6 +126,13 @@ export const I18N = {
     sceneGreenhouse: "Invernadero Estelar",
     sceneSunset: "Azotea al Atardecer",
     sceneAlpine: "Cabaña Alpina",
+    shortAtlantean: "Atlántida",
+    shortKyoto: "Kioto",
+    shortTrain: "Tren",
+    shortGreenhouse: "Invernadero",
+    shortSunset: "Azotea",
+    shortAlpine: "Cabaña",
+    activeBadge: "Activa",
     taglineAtlantean: "Estantes sumergidos, luz turquesa y calma.",
     taglineKyoto: "Faroles y lluvia sobre las piedras del callejón.",
     taglineTrain: "Un vagón cama deslizándose en la oscuridad.",
@@ -163,6 +175,19 @@ export function sceneLabel(locale: Locale, sceneId: string): string {
     "greenhouse-observatory": "sceneGreenhouse",
     "sunset-rooftop-cafe": "sceneSunset",
     "snowy-alpine-hearth": "sceneAlpine",
+  };
+  const key = map[sceneId];
+  return key ? translate(locale, key) : sceneId;
+}
+
+export function sceneShortLabel(locale: Locale, sceneId: string): string {
+  const map: Record<string, I18nKey> = {
+    "atlantean-archive": "shortAtlantean",
+    "rainy-kyoto-alley": "shortKyoto",
+    "midnight-night-train": "shortTrain",
+    "greenhouse-observatory": "shortGreenhouse",
+    "sunset-rooftop-cafe": "shortSunset",
+    "snowy-alpine-hearth": "shortAlpine",
   };
   const key = map[sceneId];
   return key ? translate(locale, key) : sceneId;

@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Image, Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
 import { CrtOverlay } from "@/components/CrtOverlay";
+import { SceneAmbientOverlay } from "@/components/SceneAmbientOverlay";
 import { frameScene, type SceneFrame } from "@/domain/sceneFraming";
 import type { SceneAsset } from "@/domain/types";
+import { artRect } from "@/scenes/sceneMotion";
 import { createSceneTransition, SCENE_FADE_MS, type SceneTransitionState } from "@/scenes/sceneTransition";
 
 /** Portrait art (9:16) is used on native and narrow/portrait web viewports. */
@@ -52,10 +54,12 @@ export function SceneStage({
 
   const frame: SceneFrame = portrait ? frameScene(size.width, size.height) : { mode: "cover" };
   const { current, previous, visible } = transition;
+  const layers = previous ? [previous, current] : [current];
+  const art = artRect(size, frame, Platform.OS !== "web" ? 0.5 : portrait ? WEB_COVER_Y.portrait : WEB_COVER_Y.desktop);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" testID="scene-stage" onLayout={onLayout}>
-      {(previous ? [previous, current] : [current]).map((item) => (
+      {layers.map((item) => (
         <SceneLayer
           key={item.id}
           scene={item}
@@ -63,6 +67,16 @@ export function SceneStage({
           reducedMotion={reducedMotion}
           portrait={portrait}
           frame={frame}
+        />
+      ))}
+      {layers.map((item) => (
+        <SceneAmbientOverlay
+          key={item.id}
+          sceneId={item.id}
+          stage={size}
+          art={art}
+          shown={item.id === current.id ? visible : !visible}
+          reducedMotion={reducedMotion}
         />
       ))}
       <CrtOverlay reducedMotion={reducedMotion} />
@@ -126,12 +140,14 @@ function SceneLayer({
         style={
           frame.mode === "fit-width"
             ? { position: "absolute", left: 0, top: frame.top, width: "100%", height: frame.height, objectFit: "cover" }
-            : { ...webCover, objectPosition: portrait ? "50% 45%" : "50% 48%" }
+            : { ...webCover, objectPosition: `50% ${(portrait ? WEB_COVER_Y.portrait : WEB_COVER_Y.desktop) * 100}%` }
         }
       />
     </div>
   );
 }
+
+const WEB_COVER_Y = { portrait: 0.45, desktop: 0.48 };
 
 /** CSS blur fades an element's own edges, so the mirrored copies reach under the art to hide that. */
 const MIRROR_OVERLAP = 20;
