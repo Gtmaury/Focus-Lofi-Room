@@ -11,6 +11,11 @@ export const BUNDLED_TRACKS: BundledTrack[] = [
   { id: "projector-screen", title: "Projector Screen", artist: "Focus Lofi", durationSec: 113, url: "/audio/lofi-projector-screen.mp3", mood: "chill", tier: "free" },
   { id: "wave-maker", title: "Wave Maker", artist: "Focus Lofi", durationSec: 112, url: "/audio/lofi-wave-maker.mp3", mood: "night-city", tier: "free" },
   { id: "a-little-shade", title: "A Little Shade", artist: "Focus Lofi", durationSec: 112, url: "/audio/lofi-a-little-shade.mp3", mood: "rainy", tier: "free" },
+  { id: "still-life", title: "Still Life", artist: "Focus Lofi", durationSec: 92, url: "/audio/lofi-still-life.mp3", mood: "chill", tier: "free" },
+  { id: "bubbles", title: "Bubbles", artist: "Focus Lofi", durationSec: 92, url: "/audio/lofi-bubbles.mp3", mood: "chill", tier: "free" },
+  { id: "one-night-in-france", title: "One Night in France", artist: "Focus Lofi", durationSec: 92, url: "/audio/lofi-one-night-in-france.mp3", mood: "night-city", tier: "free" },
+  { id: "tokyo-sunset", title: "Tokyo Sunset", artist: "Focus Lofi", durationSec: 92, url: "/audio/lofi-tokyo-sunset.mp3", mood: "night-city", tier: "free" },
+  { id: "snow-drift", title: "Snow Drift", artist: "Focus Lofi", durationSec: 92, url: "/audio/lofi-snow-drift.mp3", mood: "fireplace", tier: "free" },
 ];
 
 export function bundledTrackById(id: string | null | undefined): BundledTrack | null {

@@ -115,7 +115,7 @@ export function MixerSheet({
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {tracks.slice(0, 6).map((track) => {
+            {tracks.map((track) => {
               const active = track.id === room.music.currentTrackId;
               return (
                 <Pressable
@@ -124,7 +124,8 @@ export function MixerSheet({
                   onPress={() => {
                     if (!room.mixer.tracks.lofi.enabled) room.toggleTrack("lofi");
                     room.playTrack(track.id);
-                  }}                  style={{
+                  }}
+                  style={{
                     paddingHorizontal: 12,
                     height: 34,
                     borderRadius: 999,

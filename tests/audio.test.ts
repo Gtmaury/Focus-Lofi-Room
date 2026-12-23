@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { createDefaultMixerState, setMasterMuted, setTrackEnabled, setTrackVolume } from "../src/domain/mixer";
@@ -87,6 +87,17 @@ describe("ambient players and the media session", () => {
 
   it("keeps lock screen calls out of the ambient engine", () => {
     expect(readFileSync("src/hooks/useMixerEngine.ts", "utf8")).not.toContain("LockScreen");
+  });
+});
+
+describe("bundled ambient recordings", () => {
+  const licenses = readFileSync("docs/audio-licenses.md", "utf8");
+
+  it.each(["rain", "fireplace", "vinyl", "cafe"])("ships %s once, small, and with a documented CC0 source", (name) => {
+    const file = `assets/audio/${name}.mp3`;
+    expect(statSync(file).size).toBeLessThanOrEqual(400_000);
+    expect(readFileSync(`public/audio/${name}.mp3`).equals(readFileSync(file))).toBe(true);
+    expect(licenses).toMatch(new RegExp(`\\| \`${name}\\.mp3\` \\| \\[.+\\]\\(https://freesound\\.org/`));
   });
 });
 

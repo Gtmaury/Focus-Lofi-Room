@@ -8,6 +8,11 @@ export const BUNDLED_TRACK_SOURCES: Record<string, number> = {
   "projector-screen": require("../../assets/audio/lofi-projector-screen.mp3"),
   "wave-maker": require("../../assets/audio/lofi-wave-maker.mp3"),
   "a-little-shade": require("../../assets/audio/lofi-a-little-shade.mp3"),
+  "still-life": require("../../assets/audio/lofi-still-life.mp3"),
+  "bubbles": require("../../assets/audio/lofi-bubbles.mp3"),
+  "one-night-in-france": require("../../assets/audio/lofi-one-night-in-france.mp3"),
+  "tokyo-sunset": require("../../assets/audio/lofi-tokyo-sunset.mp3"),
+  "snow-drift": require("../../assets/audio/lofi-snow-drift.mp3"),
 };
 
 export function bundledSourceFor(id: string): number | null {

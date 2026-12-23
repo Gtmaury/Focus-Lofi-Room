@@ -34,12 +34,17 @@ describe("track manifest validation", () => {
 });
 
 describe("bundled lo-fi catalog", () => {
-  it("ships four titled tracks of at least a minute with web URLs", () => {
+  it("ships nine titled tracks of at least a minute with web URLs, the first four unchanged", () => {
     expect(BUNDLED_TRACKS.map((track) => track.title)).toEqual([
       "Warm Fuzz",
       "Projector Screen",
       "Wave Maker",
       "A Little Shade",
+      "Still Life",
+      "Bubbles",
+      "One Night in France",
+      "Tokyo Sunset",
+      "Snow Drift",
     ]);
     for (const track of BUNDLED_TRACKS) {
       expect(track.artist).toBe("Focus Lofi");
@@ -69,6 +74,12 @@ describe("bundled audio files", () => {
       expect(readFileSync("docs/audio-licenses.md", "utf8")).toContain(file);
     }
   });
+
+  it("registers native sources in catalog order", () => {
+    const manifest = readFileSync("src/audio/AudioTrackManifest.ts", "utf8");
+    const registered = [...manifest.matchAll(/require\("..\/..\/assets\/audio\/lofi-(.+?)\.mp3"\)/g)].map((match) => match[1]);
+    expect(registered).toEqual(BUNDLED_TRACKS.map((track) => track.id));
+  });
 });
 
 describe("bundled queue navigation", () => {
@@ -76,19 +87,20 @@ describe("bundled queue navigation", () => {
 
   it("moves to the next and previous bundled track and wraps", () => {
     expect(nextQueueId(ids, "warm-fuzz")).toBe("projector-screen");
-    expect(previousQueueId(ids, "warm-fuzz")).toBe("a-little-shade");
+    expect(previousQueueId(ids, "warm-fuzz")).toBe("snow-drift");
+    expect(nextQueueId(ids, "snow-drift")).toBe("warm-fuzz");
     expect(nextPlayableId(ids, "projector-screen", [])).toBe("wave-maker");
   });
 
   it("switches directly to a selected track", () => {
     const selected = bundledTrackById("a-little-shade");
     expect(selected?.id).toBe(ids[3]);
-    expect(playableTracks(validateManifest({ version: 1, updatedAt: "x", tracks: BUNDLED_TRACKS }))).toHaveLength(4);
+    expect(playableTracks(validateManifest({ version: 1, updatedAt: "x", tracks: BUNDLED_TRACKS }))).toHaveLength(9);
   });
 
   it("keeps shuffle from repeating the current track", () => {
     const queue = buildQueue(ids, true, "wave-maker", () => 0);
-    expect(queue).toHaveLength(4);
+    expect(queue).toHaveLength(9);
     expect(queue[0]).not.toBe("wave-maker");
     expect([...queue].sort()).toEqual([...ids].sort());
   });

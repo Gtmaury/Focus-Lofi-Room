@@ -6,7 +6,7 @@ English-first 16-bit pixel-art lofi focus room for **Android** (Expo / EAS, Goog
 
 - Swappable 16-bit pixel-art scenes with nearest-neighbor rendering
 - Drift-free Pomodoro timer (`25/5`, `50/10`, custom `1–180` min)
-- Four-track ambient mixer with master mute and local persistence
+- Nine CC0 lo-fi tracks and a four-layer ambient mixer with master mute and local persistence
 - Local daily task list
 - Play-safe tip jar gated by `EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS`
 - Free/Pro entitlement boundary ready for later Play Billing
@@ -34,7 +34,7 @@ Web static output lands in `dist/` and can be deployed with the included `vercel
 
 1. Drop a 900×1600 (9:16) asset into `assets/scenes/mobile/<scene-id>.webp` and copy it to `public/scenes/mobile/<scene-id>.webp` so the static web export can serve it.
 2. Add the id to `SCENE_IDS` and `SCENE_THEMES` (`src/scenes/sceneCatalog.ts`, `src/scenes/sceneThemes.ts`), then add its palette in `src/theme/scenePalettes.ts`.
-3. Add the EN and ES name and tagline keys in `src/domain/i18n.ts`, and map the id in `sceneLabel` / `sceneTagline`.
+3. Add the EN and ES name, short name, and tagline keys in `src/domain/i18n.ts`, map the id in `sceneLabel` / `sceneShortLabel` / `sceneTagline`, and give it an entry in `SCENE_MOTION` (`src/scenes/sceneMotion.ts`).
 4. Add the bundled `require("../../assets/scenes/mobile/<scene-id>.webp")` to `MOBILE_SOURCES` in `src/scenes/SceneManifest.ts`.
 
 The scene picker reads the catalog directly, so no UI component changes are required.

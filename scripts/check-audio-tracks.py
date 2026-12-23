@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check bundled music: duration (ffprobe) and pairwise distinctness.
+"""Check bundled audio: music duration and pairwise distinctness, and the ambient loops.
 
     python3 scripts/check-audio-tracks.py                    # the bundled tracks
     python3 scripts/check-audio-tracks.py a.mp3 b.mp3 ...    # any files
@@ -13,13 +13,20 @@ Four measures are computed for every pair of tracks:
 
 A pair counts as the same kind of track when it is close on at least three of
 the four. Each file's first and second half are compared as a control, to show
-what "the same song" scores. Exits non-zero if any check fails.
+what "the same song" scores.
+
+With no arguments, the four ambient loops are also checked: stereo 44.1 kHz,
+20 to 30 s, at most 96 kbps and 400 KB, decoded peak under 0.9, loudness from
+-20 to -16 LUFS, and a jump of at most 0.01 from the last sample to the first.
+
+Exits non-zero if any check fails.
 """
 
 from __future__ import annotations
 
 import itertools
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -36,6 +43,8 @@ CLOSE_TIMBRE = 0.95
 CLOSE_SPECTRUM = 0.90
 CLOSE_HARMONY = 0.80
 CLOSE_TEMPO = 0.04  # relative difference at or below this
+
+AMBIENTS = ("rain", "fireplace", "vinyl", "cafe")
 
 
 def bundled_files() -> list[Path]:
@@ -55,6 +64,38 @@ def decode(path: Path) -> np.ndarray:
         ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
     )
     return np.frombuffer(raw, dtype=np.float32).astype(np.float64)
+
+
+def check_ambient(path: Path) -> list[str]:
+    info = json.loads(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels,bit_rate:format=duration", "-of", "json", str(path)]
+        )
+    )
+    stream, seconds = info["streams"][0], float(info["format"]["duration"])
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-"])
+    samples = np.frombuffer(raw, dtype=np.float32).reshape(-1, int(stream["channels"]))
+    report = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stderr
+    lufs = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", report)[-1])
+    peak = float(np.abs(samples).max())
+    seam = float(np.abs(samples[0] - samples[-1]).max())
+    kbps, size = int(stream["bit_rate"]) / 1000, path.stat().st_size
+    print(f"  {path.name:<16} {seconds:5.1f} s  {kbps:3.0f} kbps  {size / 1e3:4.0f} KB  peak {peak:.3f}  seam {seam:.4f}  {lufs:.1f} LUFS")
+    checks = {
+        "is not stereo 44.1 kHz": stream["channels"] == 2 and stream["sample_rate"] == "44100",
+        "is not 20 to 30 s": 20 <= seconds <= 30,
+        "is over 96 kbps": kbps <= 96,
+        "is over 400 KB": size <= 400_000,
+        "peaks at 0.9 or more": peak < 0.9,
+        "has a loop seam over 0.01": seam <= 0.01,
+        "is outside -20 to -16 LUFS": -20 <= lufs <= -16,
+    }
+    return [f"{path.name} {problem}" for problem, ok in checks.items() if not ok]
 
 
 def spectrogram(signal: np.ndarray) -> np.ndarray:
@@ -161,6 +202,11 @@ def main() -> int:
         print("  " + row(f"{a} / {b}", result))
         if result["close"] >= 3:
             failures.append(f"{a} and {b} are close on {result['close']} of 4 measures")
+
+    if len(sys.argv) == 1:
+        print("\nAmbient loops")
+        for name in AMBIENTS:
+            failures += check_ambient(ROOT / "assets/audio" / f"{name}.mp3")
 
     print()
     for failure in failures:
