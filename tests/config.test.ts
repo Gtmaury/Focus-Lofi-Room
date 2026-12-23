@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import config from "../app.config";
+import { CRT_INTRO_BG } from "../src/domain/crtIntro";
 
 const REQUIRED_PERMISSIONS = [
   "android.permission.FOREGROUND_SERVICE",
@@ -31,6 +32,13 @@ describe("Android permission config", () => {
     );
     expect(audioPlugin).toBeTruthy();
     expect(audioPlugin?.[1]).toMatchObject({ enableBackgroundPlayback: true, recordAudioAndroid: false });
+  });
+
+  it("uses a solid near-black splash with no logo image", () => {
+    const splash = config.plugins?.find(
+      (plugin): plugin is [string, Record<string, unknown>] => Array.isArray(plugin) && plugin[0] === "expo-splash-screen",
+    );
+    expect(splash?.[1]).toEqual({ backgroundColor: CRT_INTRO_BG });
   });
 
   it("keeps the adaptive icon and package untouched", () => {
