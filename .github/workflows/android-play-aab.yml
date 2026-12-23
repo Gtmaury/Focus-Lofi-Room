@@ -1,0 +1,376 @@
+name: Android Play AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Android versionCode (positive integer, higher than the last one uploaded to Play)
+        type: string
+        default: "1"
+
+concurrency:
+  group: android-play-aab
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-play-aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+      # Tips stay off in the Play build. The empty values override any .env file and repo variable.
+      EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS: "false"
+      EXPO_PUBLIC_KOFI_URL: ""
+      EXPO_PUBLIC_BMC_URL: ""
+      EXPO_PUBLIC_SOL_TIP_ADDRESS: ""
+      EXPO_PUBLIC_BINANCE_PAY_ID: ""
+      EXPO_PUBLIC_BINANCE_WALLET_ADDRESS: ""
+      EXPO_PUBLIC_BINANCE_WALLET_NETWORK: ""
+    steps:
+      - name: Check signing secrets and version code
+        env:
+          VERSION_CODE_INPUT: ${{ inputs.version_code }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            value="${!name:-}"
+            if [ -z "${value//[[:space:]]/}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing GitHub Actions secret(s): ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions (see docs/play-release-guide.md). This workflow never falls back to debug signing."
+            exit 1
+          fi
+          version_code="${VERSION_CODE_INPUT:-1}"
+          if ! [[ "$version_code" =~ ^[1-9][0-9]{0,9}$ ]] || [ "$version_code" -gt 2100000000 ]; then
+            echo "::error::version_code must be a positive integer from 1 to 2100000000."
+            exit 1
+          fi
+          echo "ANDROID_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          # Gradle does not read Maven settings.xml for plugin resolution.
+          # Leave the runner Maven settings untouched.
+          overwrite-settings: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Android SDK components
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_HOME:-}" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+            echo "ANDROID_HOME=${ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
+            export ANDROID_HOME="${ANDROID_SDK_ROOT}"
+          fi
+          if [ -z "${ANDROID_HOME:-}" ]; then
+            echo "ANDROID_HOME is not set on this runner."
+            exit 1
+          fi
+          echo "Using Android SDK at ${ANDROID_HOME}"
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            echo "Android SDK licenses accepted. Gradle will use the compileSdk, buildTools, and NDK versions from the Expo prebuild."
+          else
+            echo "sdkmanager was not found; relying on the preinstalled Android SDK and Gradle auto-download."
+          fi
+
+      - name: Decode upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE="${RUNNER_TEMP}/upload-keystore.jks"
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64."
+            exit 1
+          fi
+          if ! keytool -certreq -keystore "$KEYSTORE" -alias "$ANDROID_KEY_ALIAS" \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
+              -file "${RUNNER_TEMP}/upload.csr" >/dev/null 2>&1; then
+            echo "::error::The keystore could not be opened. Check ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
+            exit 1
+          fi
+          keytool -exportcert -rfc -keystore "$KEYSTORE" -alias "$ANDROID_KEY_ALIAS" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -file "${RUNNER_TEMP}/upload-cert.pem" >/dev/null 2>&1
+          if keytool -J-Duser.language=en -printcert -file "${RUNNER_TEMP}/upload-cert.pem" | grep -q "Owner: .*CN=Android Debug"; then
+            echo "::error::The provided keystore is an Android debug keystore. Use your own upload key."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Prepare Gradle plugin resolution
+        run: |
+          set -euo pipefail
+          java -version
+          # React Native's included Gradle plugin asks Maven Central and Google
+          # before the Plugin Portal. The foojay marker exists only on the
+          # Plugin Portal, so query that repository first and confirm it is reachable.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          pattern = re.compile(
+              r"repositories\s*\{\s*mavenCentral\(\)\s*google\(\)\s*gradlePluginPortal\(\)\s*\}",
+              re.M,
+          )
+          replacement = "repositories {\n    gradlePluginPortal()\n    mavenCentral()\n    google()\n  }"
+
+          for path in (
+              Path("node_modules/@react-native/gradle-plugin/settings.gradle.kts"),
+              Path("node_modules/expo-modules-autolinking/android/expo-gradle-plugin/settings.gradle.kts"),
+          ):
+              text = path.read_text()
+              updated, count = pattern.subn(replacement, text, count=1)
+              if count != 1:
+                  raise SystemExit(f"Unexpected pluginManagement repositories in {path}")
+              path.write_text(updated)
+              print(f"Plugin Portal is first in {path}")
+          PY
+          portal="https://plugins.gradle.org/m2"
+          for url in \
+            "$portal/org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.module" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.pom" \
+            "$portal/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.jar"
+          do
+            ok=0
+            for attempt in 1 2 3 4 5; do
+              if curl -fsSL --retry 3 --retry-delay 2 "$url" -o /dev/null; then
+                echo "Fetched $url"
+                ok=1
+                break
+              fi
+              echo "Plugin Portal fetch failed for $url (attempt $attempt)"
+              sleep $((attempt * 3))
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "Could not fetch $url from the Gradle Plugin Portal."
+              exit 1
+            fi
+          done
+
+      - name: Write release signing init script
+        run: |
+          cat > "${RUNNER_TEMP}/play-signing.gradle" <<'GRADLE'
+          def required = { String name ->
+              def value = System.getenv(name)
+              if (!value) {
+                  throw new GradleException("${name} is not set; refusing to build an unsigned or debug-signed bundle.")
+              }
+              return value
+          }
+          allprojects {
+              pluginManager.withPlugin("com.android.application") {
+                  // Runs after app/build.gradle, so it replaces the debug signing that Expo prebuild writes.
+                  extensions.getByName("androidComponents").finalizeDsl { android ->
+                      def upload = android.signingConfigs.maybeCreate("upload")
+                      upload.storeFile = new File(required("PLAY_KEYSTORE_PATH"))
+                      upload.storePassword = required("ANDROID_KEYSTORE_PASSWORD")
+                      upload.keyAlias = required("ANDROID_KEY_ALIAS")
+                      upload.keyPassword = required("ANDROID_KEY_PASSWORD")
+                      android.buildTypes.getByName("release").signingConfig = upload
+                  }
+              }
+          }
+          GRADLE
+
+      - name: Build signed release bundle (all ABIs)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export PLAY_KEYSTORE_PATH="${RUNNER_TEMP}/upload-keystore.jks"
+          chmod +x ./gradlew
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if ./gradlew bundleRelease --no-daemon --no-configuration-cache --stacktrace -I "${RUNNER_TEMP}/play-signing.gradle"; then
+              exit 0
+            fi
+            echo "Gradle bundleRelease failed on attempt $attempt"
+            attempt=$((attempt + 1))
+            sleep 10
+          done
+          exit 1
+
+      - name: Verify signed bundle
+        env:
+          # Only used to prove these values are absent from the JavaScript bundle.
+          SCAN_KOFI_URL: ${{ vars.EXPO_PUBLIC_KOFI_URL || secrets.EXPO_PUBLIC_KOFI_URL }}
+          SCAN_BMC_URL: ${{ vars.EXPO_PUBLIC_BMC_URL || secrets.EXPO_PUBLIC_BMC_URL }}
+          SCAN_SOL_TIP_ADDRESS: ${{ vars.EXPO_PUBLIC_SOL_TIP_ADDRESS || secrets.EXPO_PUBLIC_SOL_TIP_ADDRESS }}
+          SCAN_BINANCE_PAY_ID: ${{ vars.EXPO_PUBLIC_BINANCE_PAY_ID || secrets.EXPO_PUBLIC_BINANCE_PAY_ID }}
+          SCAN_BINANCE_WALLET_ADDRESS: ${{ vars.EXPO_PUBLIC_BINANCE_WALLET_ADDRESS || secrets.EXPO_PUBLIC_BINANCE_WALLET_ADDRESS }}
+        run: |
+          set -euo pipefail
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          fail() { echo "::error::$1"; exit 1; }
+
+          [ -s "$AAB" ] || fail "No bundle was produced at ${AAB}."
+          [ "${EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS}" = "false" ] || fail "EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS is not false."
+
+          jarsigner -J-Duser.language=en -verify "$AAB" > "${RUNNER_TEMP}/jarsigner.txt" 2>&1 || fail "jarsigner -verify failed."
+          # jarsigner exits 0 for unsigned jars, so require the verified message.
+          grep -q "jar verified" "${RUNNER_TEMP}/jarsigner.txt" || fail "The bundle is not signed."
+          if grep -q "unsigned entries" "${RUNNER_TEMP}/jarsigner.txt"; then
+            fail "The bundle has unsigned entries."
+          fi
+
+          cert_sha256() { keytool -J-Duser.language=en -printcert "$@" | sed -n 's/^[[:space:]]*SHA256: //p'; }
+          keytool -J-Duser.language=en -printcert -jarfile "$AAB" > "${RUNNER_TEMP}/signer.txt"
+          SIGNER_SHA="$(sed -n 's/^[[:space:]]*SHA256: //p' "${RUNNER_TEMP}/signer.txt")"
+          UPLOAD_SHA="$(cert_sha256 -file "${RUNNER_TEMP}/upload-cert.pem")"
+          [ -n "$SIGNER_SHA" ] && [ "$SIGNER_SHA" = "$UPLOAD_SHA" ] || fail "The bundle is not signed with exactly the upload key."
+          if grep -q "Owner: .*CN=Android Debug" "${RUNNER_TEMP}/signer.txt"; then
+            fail "The bundle is signed with an Android debug certificate."
+          fi
+          DEBUG_KEYSTORE="android/app/debug.keystore"
+          if [ -f "$DEBUG_KEYSTORE" ]; then
+            DEBUG_SHA="$(keytool -J-Duser.language=en -exportcert -rfc -keystore "$DEBUG_KEYSTORE" -storepass android -alias androiddebugkey 2>/dev/null | cert_sha256)"
+            [ "$SIGNER_SHA" != "$DEBUG_SHA" ] || fail "The bundle is signed with the debug keystore."
+          fi
+          echo "Upload certificate SHA-256: ${SIGNER_SHA}"
+
+          BUNDLETOOL="${RUNNER_TEMP}/bundletool.jar"
+          curl -fsSL --retry 3 -o "$BUNDLETOOL" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  ${BUNDLETOOL}" | sha256sum -c -
+          java -jar "$BUNDLETOOL" dump manifest --bundle="$AAB" > "${RUNNER_TEMP}/manifest.xml"
+          java -jar "$BUNDLETOOL" dump config --bundle="$AAB" > "${RUNNER_TEMP}/bundle-config.json"
+          grep -q "PAGE_ALIGNMENT_16K" "${RUNNER_TEMP}/bundle-config.json" || fail "Bundle config does not request 16 KB page alignment."
+
+          AAB="$AAB" python3 - <<'PY'
+          import os, struct, sys, zipfile
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          def fail(message):
+              sys.exit(f"::error::{message}")
+
+          ns = "{http://schemas.android.com/apk/res/android}"
+          manifest = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "manifest.xml").getroot()
+          package = manifest.get("package")
+          version_code = manifest.get(ns + "versionCode")
+          target_sdk = int(manifest.find("uses-sdk").get(ns + "targetSdkVersion"))
+          permissions = sorted({node.get(ns + "name") for node in manifest.findall("uses-permission")})
+
+          if package != "com.gtmaury.focuslofiroom":
+              fail(f"Unexpected package {package}")
+          if version_code != os.environ["ANDROID_VERSION_CODE"]:
+              fail(f"versionCode is {version_code}, expected {os.environ['ANDROID_VERSION_CODE']}")
+          if target_sdk < 36:
+              fail(f"targetSdkVersion {target_sdk} is below 36")
+          for blocked in ("android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"):
+              if blocked in permissions:
+                  fail(f"{blocked} is in the manifest")
+          if "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" not in permissions:
+              fail("FOREGROUND_SERVICE_MEDIA_PLAYBACK is missing")
+          print(f"package={package} versionCode={version_code} targetSdk={target_sdk}")
+          print("permissions:\n  " + "\n  ".join(permissions))
+
+          bundle = zipfile.ZipFile(os.environ["AAB"])
+          checked, misaligned, abis = 0, [], set()
+          for name in bundle.namelist():
+              if not (name.endswith(".so") and "/lib/" in name):
+                  continue
+              abi = name.split("/lib/")[1].split("/")[0]
+              abis.add(abi)
+              if abi not in ("arm64-v8a", "x86_64"):  # 16 KB pages exist only on 64-bit devices
+                  continue
+              data = bundle.read(name)
+              offset = struct.unpack_from("<Q", data, 0x20)[0]
+              size, count = struct.unpack_from("<HH", data, 0x36)
+              for index in range(count):
+                  header = offset + index * size
+                  if struct.unpack_from("<I", data, header)[0] == 1:  # PT_LOAD
+                      if struct.unpack_from("<Q", data, header + 0x30)[0] < 0x4000:
+                          misaligned.append(name)
+                          break
+              checked += 1
+          for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+              if abi not in abis:
+                  fail(f"Native libraries for {abi} are missing")
+          if misaligned:
+              fail("Not 16 KB aligned: " + ", ".join(misaligned))
+          print(f"16 KB alignment OK for {checked} 64-bit libraries; ABIs: {', '.join(sorted(abis))}")
+
+          js = bundle.read("base/assets/index.android.bundle")
+          if b"focus-lofi:scene" not in js:
+              fail("Could not find the app's own strings in the JavaScript bundle, so the tip scan proves nothing")
+          needles = {"buymeacoffee.com": "buymeacoffee.com", "ko-fi.com/": "ko-fi.com/", "app.binance.com": "app.binance.com"}
+          needles.update({k: v.strip() for k, v in os.environ.items() if k.startswith("SCAN_") and v.strip()})
+          for env_file in Path(".").glob(".env*"):
+              for line in env_file.read_text().splitlines():
+                  key, _, value = line.partition("=")
+                  value = value.strip().strip("\"'")
+                  if value and key.strip().startswith(("EXPO_PUBLIC_KOFI", "EXPO_PUBLIC_BMC", "EXPO_PUBLIC_SOL", "EXPO_PUBLIC_BINANCE_PAY", "EXPO_PUBLIC_BINANCE_WALLET_ADDRESS")):
+                      needles[f"{env_file}:{key.strip()}"] = value
+          leaked = [label for label, value in needles.items() if value.encode() in js or value.encode("utf-16-le") in js]
+          if leaked:
+              fail("Tip links or IDs are embedded in the JavaScript bundle: " + ", ".join(leaked))
+          if any("binance-pay-qr" in name or "binance_pay_qr" in name for name in bundle.namelist()):
+              fail("The Binance Pay QR image is inside the bundle")
+          print(f"Tips disabled; {len(needles)} tip patterns absent from the JavaScript bundle; no payment QR in the bundle")
+
+          with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a") as summary:
+              summary.write(
+                  "## Android Play bundle\n\n"
+                  f"- Package: `{package}`\n- versionCode: `{version_code}`\n- targetSdk: `{target_sdk}`\n"
+                  f"- ABIs: {', '.join(sorted(abis))}\n- 16 KB page alignment: OK ({checked} 64-bit libraries)\n"
+                  "- External tips: disabled and absent from the JavaScript bundle\n"
+              )
+          PY
+          {
+            echo "- Upload certificate SHA-256: \`${SIGNER_SHA}\`"
+            echo "- Artifact: \`focus-lofi-room-play-aab-${ANDROID_VERSION_CODE}\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: focus-lofi-room-play-aab-${{ env.ANDROID_VERSION_CODE }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Delete signing material
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/upload-keystore.jks" "${RUNNER_TEMP}/play-signing.gradle" "${RUNNER_TEMP}/upload.csr"
