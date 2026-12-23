@@ -1,9 +1,9 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { BUNDLED_TRACKS, bundledTrackById } from "../src/audio/bundledTracks";
 import { buildQueue, nextPlayableId, nextQueueId, previousQueueId } from "../src/audio/musicQueue";
 import { createMusicPlayerState, fallbackState, musicOutputVolume } from "../src/audio/musicState";
-import { isPlaybackPaused, nextStatusAfterPause, nextStatusAfterPlay } from "../src/audio/playbackPlan";
 import { manifestChanged, playableTracks, validateManifest } from "../src/audio/trackManifest";
 
 const valid = {
@@ -34,25 +34,39 @@ describe("track manifest validation", () => {
 });
 
 describe("bundled lo-fi catalog", () => {
-  it("ships four real titled tracks with bundled sources and web URLs", () => {
+  it("ships four titled tracks of at least a minute with web URLs", () => {
     expect(BUNDLED_TRACKS.map((track) => track.title)).toEqual([
-      "Midnight Study",
-      "Rainy Kyoto",
-      "Starlight Drift",
-      "Sunday Espresso",
+      "Warm Fuzz",
+      "Projector Screen",
+      "Wave Maker",
+      "A Little Shade",
     ]);
     for (const track of BUNDLED_TRACKS) {
       expect(track.artist).toBe("Focus Lofi");
       expect(track.url).toBe(`/audio/lofi-${track.id}.mp3`);
-      expect(track.durationSec).toBeGreaterThanOrEqual(30);
+      expect(track.durationSec).toBeGreaterThanOrEqual(60);
     }
   });
 
   it("resolves tracks by id and never reports the synth placeholder title", () => {
-    expect(bundledTrackById("rainy-kyoto")?.title).toBe("Rainy Kyoto");
+    expect(bundledTrackById("projector-screen")?.title).toBe("Projector Screen");
     expect(bundledTrackById("missing")).toBeNull();
     for (const track of BUNDLED_TRACKS) {
       expect(track.title).not.toBe("Built-in synth");
+    }
+  });
+});
+
+describe("bundled audio files", () => {
+  it("bundles the same bytes for Android and web and lists them in tracks.json", () => {
+    const listed = JSON.parse(readFileSync("assets/audio/tracks.json", "utf8")) as { tracks: unknown[] };
+    expect(listed.tracks).toEqual(BUNDLED_TRACKS);
+    for (const track of BUNDLED_TRACKS) {
+      const file = `lofi-${track.id}.mp3`;
+      expect(existsSync(`assets/audio/${file}`)).toBe(true);
+      expect(readFileSync(`public/audio/${file}`).equals(readFileSync(`assets/audio/${file}`))).toBe(true);
+      expect(readFileSync("src/audio/AudioTrackManifest.ts", "utf8")).toContain(`require("../../assets/audio/${file}")`);
+      expect(readFileSync("docs/audio-licenses.md", "utf8")).toContain(file);
     }
   });
 });
@@ -61,37 +75,22 @@ describe("bundled queue navigation", () => {
   const ids = BUNDLED_TRACKS.map((track) => track.id);
 
   it("moves to the next and previous bundled track and wraps", () => {
-    expect(nextQueueId(ids, "midnight-study")).toBe("rainy-kyoto");
-    expect(previousQueueId(ids, "midnight-study")).toBe("sunday-espresso");
-    expect(nextPlayableId(ids, "rainy-kyoto", [])).toBe("starlight-drift");
+    expect(nextQueueId(ids, "warm-fuzz")).toBe("projector-screen");
+    expect(previousQueueId(ids, "warm-fuzz")).toBe("a-little-shade");
+    expect(nextPlayableId(ids, "projector-screen", [])).toBe("wave-maker");
   });
 
   it("switches directly to a selected track", () => {
-    const selected = bundledTrackById("sunday-espresso");
+    const selected = bundledTrackById("a-little-shade");
     expect(selected?.id).toBe(ids[3]);
     expect(playableTracks(validateManifest({ version: 1, updatedAt: "x", tracks: BUNDLED_TRACKS }))).toHaveLength(4);
   });
 
   it("keeps shuffle from repeating the current track", () => {
-    const queue = buildQueue(ids, true, "starlight-drift", () => 0);
+    const queue = buildQueue(ids, true, "wave-maker", () => 0);
     expect(queue).toHaveLength(4);
-    expect(queue[0]).not.toBe("starlight-drift");
+    expect(queue[0]).not.toBe("wave-maker");
     expect([...queue].sort()).toEqual([...ids].sort());
-  });
-});
-
-describe("pause stays paused", () => {
-  it("treats a paused player as paused even while the channel is enabled", () => {
-    expect(isPlaybackPaused("paused")).toBe(true);
-    expect(isPlaybackPaused("playing")).toBe(false);
-    expect(nextStatusAfterPause()).toBe("paused");
-    expect(nextStatusAfterPlay()).toBe("playing");
-  });
-
-  it("does not let a status change restart playback", () => {
-    const state = createMusicPlayerState({ status: "paused", currentTrackId: "midnight-study" });
-    expect(state.status).toBe("paused");
-    expect(isPlaybackPaused(state.status)).toBe(true);
   });
 });
 

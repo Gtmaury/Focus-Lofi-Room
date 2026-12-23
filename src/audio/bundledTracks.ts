@@ -3,15 +3,14 @@ import type { Track } from "@/types/audio";
 export type BundledTrack = Track;
 
 /**
- * The four bundled lo-fi tracks. `url` is the web path served from public/audio;
- * native resolves the same id to a bundled MP3 in src/audio/bundledSources.ts.
- * Regenerate the audio with `python3 scripts/generate-audio-assets.py`.
+ * The bundled lo-fi tracks. `url` is the web path served from public/audio; native resolves the
+ * same id to a bundled MP3 in AudioTrackManifest.ts. Sources and licenses: docs/audio-licenses.md.
  */
 export const BUNDLED_TRACKS: BundledTrack[] = [
-  { id: "midnight-study", title: "Midnight Study", artist: "Focus Lofi", durationSec: 40, url: "/audio/lofi-midnight-study.mp3", mood: "chill", tier: "free" },
-  { id: "rainy-kyoto", title: "Rainy Kyoto", artist: "Focus Lofi", durationSec: 42, url: "/audio/lofi-rainy-kyoto.mp3", mood: "rainy", tier: "free" },
-  { id: "starlight-drift", title: "Starlight Drift", artist: "Focus Lofi", durationSec: 38, url: "/audio/lofi-starlight-drift.mp3", mood: "night-city", tier: "free" },
-  { id: "sunday-espresso", title: "Sunday Espresso", artist: "Focus Lofi", durationSec: 39, url: "/audio/lofi-sunday-espresso.mp3", mood: "chill", tier: "free" },
+  { id: "warm-fuzz", title: "Warm Fuzz", artist: "Focus Lofi", durationSec: 114, url: "/audio/lofi-warm-fuzz.mp3", mood: "chill", tier: "free" },
+  { id: "projector-screen", title: "Projector Screen", artist: "Focus Lofi", durationSec: 113, url: "/audio/lofi-projector-screen.mp3", mood: "chill", tier: "free" },
+  { id: "wave-maker", title: "Wave Maker", artist: "Focus Lofi", durationSec: 112, url: "/audio/lofi-wave-maker.mp3", mood: "night-city", tier: "free" },
+  { id: "a-little-shade", title: "A Little Shade", artist: "Focus Lofi", durationSec: 112, url: "/audio/lofi-a-little-shade.mp3", mood: "rainy", tier: "free" },
 ];
 
 export function bundledTrackById(id: string | null | undefined): BundledTrack | null {

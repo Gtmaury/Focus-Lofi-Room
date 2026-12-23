@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { createDefaultMixerState, setMasterMuted, setTrackEnabled, setTrackVolume } from "../src/domain/mixer";
 import type { AudioTrack, MixerState } from "../src/domain/types";
-import { planMixerLayers, resolveMusicSource, safeSeekTo } from "../src/audio/playbackPlan";
+import { AUDIO_MODE } from "../src/audio/audioMode";
+import { applyMixerLayers, planMixerLayers, resolveMusicSource, safeSeekTo } from "../src/audio/playbackPlan";
 
 const tracks: AudioTrack[] = [
   { id: "lofi", label: "Music", source: "lofi.mp3", defaultVolume: 0.65, loop: true },
@@ -56,6 +58,35 @@ describe("mixer layer planning", () => {
     const plan = planMixerLayers(muted, () => true);
     expect(plan.every((layer) => layer.volume === 0 && !layer.shouldPlay)).toBe(true);
     expect(plan.find((layer) => layer.id === "rain")?.volume).toBe(0);
+  });
+});
+
+describe("ambient players and the media session", () => {
+  it("asks Android for the non-mixing focus that media controls require", () => {
+    expect(AUDIO_MODE).toEqual({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix" });
+  });
+
+  it("plays all four ambient layers together without any of them taking the lock screen", () => {
+    const fake = () => ({
+      volume: 0,
+      playing: false,
+      play: vi.fn(),
+      pause: vi.fn(),
+      setActiveForLockScreen: vi.fn(),
+    });
+    const players = { rain: fake(), fireplace: fake(), vinyl: fake(), cafe: fake() };
+    let mixer = createDefaultMixerState(tracks);
+    for (const id of ["rain", "fireplace", "vinyl", "cafe"] as const) mixer = setTrackEnabled(mixer, id, true);
+    applyMixerLayers(planMixerLayers(mixer, () => true), players);
+    for (const player of Object.values(players)) {
+      expect(player.play).toHaveBeenCalledTimes(1);
+      expect(player.volume).toBeGreaterThan(0);
+      expect(player.setActiveForLockScreen).not.toHaveBeenCalled();
+    }
+  });
+
+  it("keeps lock screen calls out of the ambient engine", () => {
+    expect(readFileSync("src/hooks/useMixerEngine.ts", "utf8")).not.toContain("LockScreen");
   });
 });
 

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { createAudioPlayer, type AudioPlayer } from "expo-audio";
+import { Asset } from "expo-asset";
+import { createAudioPlaylist, type AudioSource } from "expo-audio";
 
 import { BUNDLED_TRACKS } from "@/audio/bundledTracks";
 import { bundledSourceFor } from "@/audio/AudioTrackManifest";
+import { createNativeMusicSession, type MusicSessionEvent, type NativeMusicSession } from "@/audio/nativeMusicSession";
 import { buildQueue, nextPlayableId, nextQueueId, previousQueueId } from "@/audio/musicQueue";
 import { createMusicPlayerState, fallbackState, musicOutputVolume } from "@/audio/musicState";
 import { manifestChanged, playableTracks, validateManifest } from "@/audio/trackManifest";
@@ -32,6 +34,15 @@ function manifestUrl(): string | null {
   return value ? value : null;
 }
 
+function playlistSource(manifest: TrackManifest, id: string): AudioSource {
+  const bundled = bundledSourceFor(id);
+  if (bundled != null) {
+    const asset = Asset.fromModule(bundled);
+    return { uri: asset.localUri ?? asset.uri };
+  }
+  return { uri: manifest.tracks.find((track) => track.id === id)?.url ?? "" };
+}
+
 export function useMusicPlayer(mixer: MixerState) {
   const [manifest, setManifest] = useState<TrackManifest>(() => bundledManifest());
   const [player, setPlayer] = useState<MusicPlayerState>(() => createMusicPlayerState());
@@ -41,7 +52,9 @@ export function useMusicPlayer(mixer: MixerState) {
   manifestRef.current = manifest;
   const failedRef = useRef<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const nativeRef = useRef<AudioPlayer | null>(null);
+  const sessionRef = useRef<NativeMusicSession | null>(null);
+  const sessionEventRef = useRef<(event: MusicSessionEvent) => void>(() => undefined);
+  const webTrackIdRef = useRef<string | null>(null);
   const synthRef = useRef<SynthHandle | null>(null);
   const fadeRef = useRef<number | null>(null);
   const wantPlayRef = useRef(false);
@@ -67,13 +80,13 @@ export function useMusicPlayer(mixer: MixerState) {
 
   const setOutputVolume = (volume: number) => {
     if (audioRef.current) audioRef.current.volume = volume;
-    if (nativeRef.current) nativeRef.current.volume = volume;
+    sessionRef.current?.setVolume(volume);
     synthRef.current?.setVolume(volume);
   };
 
   const fadeTo = (volume: number) => {
     stopFade();
-    const start = audioRef.current?.volume ?? nativeRef.current?.volume ?? 0;
+    const start = audioRef.current?.volume ?? 0;
     const started = Date.now();
     fadeRef.current = setInterval(() => {
       const t = Math.min(1, (Date.now() - started) / FADE_MS) as number;
@@ -93,16 +106,25 @@ export function useMusicPlayer(mixer: MixerState) {
       audioRef.current.removeAttribute("src");
       audioRef.current.load();
     }
-    if (nativeRef.current) {
-      try {
-        nativeRef.current.pause();
-        nativeRef.current.release();
-      } catch (error) {
-        console.warn("[audio] could not release the native player", error);
-      }
-      nativeRef.current = null;
-    }
   };
+
+  const nativeSession = () => {
+    sessionRef.current ??= createNativeMusicSession({
+      createPlaylist: (sources) => createAudioPlaylist({ sources, loop: "all" }),
+      sourceFor: (id) => playlistSource(manifestRef.current, id),
+      metadataFor: (id) => {
+        const track = manifestRef.current.tracks.find((item) => item.id === id);
+        return { title: track?.title ?? "Focus Lofi Room", artist: track?.artist ?? "Focus Lofi" };
+      },
+      onEvent: (event) => sessionEventRef.current(event),
+    });
+    return sessionRef.current;
+  };
+
+  const queueIds = () =>
+    playerRef.current.queue.length
+      ? playerRef.current.queue
+      : playableTracks(manifestRef.current, failedRef.current).map((track) => track.id);
 
   const advanceRef = useRef<(direction: 1 | -1) => void>(() => undefined);
   const failRef = useRef<(id: string) => void>(() => undefined);
@@ -113,7 +135,6 @@ export function useMusicPlayer(mixer: MixerState) {
       const seq = ++playSeqRef.current;
       stopSynth();
       setPlayer((current) => ({ ...current, status: "loading", currentTrackId: track.id, source: "stream" }));
-      const bundled = bundledSourceFor(track.id);
       try {
         if (Platform.OS === "web") {
           if (!audioRef.current) {
@@ -123,26 +144,25 @@ export function useMusicPlayer(mixer: MixerState) {
               void advanceRef.current?.(1);
             });
             audio.addEventListener("error", () => {
-              void failRef.current?.(track.id);
+              if (webTrackIdRef.current) void failRef.current?.(webTrackIdRef.current);
             });
             audioRef.current = audio;
           }
           const audio = audioRef.current;
           audio.pause();
+          webTrackIdRef.current = track.id;
           audio.src = track.url;
           audio.volume = 0;
           await audio.play();
           if (seq !== playSeqRef.current) return;
           fadeTo(targetVolume);
         } else {
-          stopStream();
-          const native = createAudioPlayer(bundled ?? track.url);
-          native.loop = true;
-          native.volume = 0;
-          nativeRef.current = native;
-          native.play();
-          if (seq !== playSeqRef.current) return;
-          fadeTo(targetVolume);
+          // No JS fade: timers are throttled once the app is in the background.
+          const session = nativeSession();
+          session.setQueue(queueIds(), track.id);
+          session.select(track.id);
+          session.setVolume(targetVolume);
+          session.play();
         }
         setPlayer((current) => ({ ...current, status: "playing", currentTrackId: track.id, source: "stream" }));
         void persistPrefs(playerRef.current.shuffle, track.id);
@@ -183,6 +203,18 @@ export function useMusicPlayer(mixer: MixerState) {
     [enterFallback, playTrack],
   );
 
+  sessionEventRef.current = (event) => {
+    if (event.type === "track") {
+      setPlayer((current) => ({ ...current, currentTrackId: event.trackId }));
+      void persistPrefs(playerRef.current.shuffle, event.trackId);
+      return;
+    }
+    // Play or pause from the notification, lock screen, a headset or an audio focus change.
+    userPausedRef.current = !event.playing;
+    wantPlayRef.current = event.playing;
+    setPlayer((current) => ({ ...current, status: event.playing ? "playing" : "paused" }));
+  };
+
   failRef.current = (id: string) => {
     failedRef.current.add(id);
     const nextId = nextPlayableId(playerRef.current.queue, id, failedRef.current);
@@ -201,7 +233,10 @@ export function useMusicPlayer(mixer: MixerState) {
   useEffect(() => {
     let cancelled = false;
     async function boot() {
-      const cached = validateManifest(await readJson(platformStore, STORAGE_KEYS.tracksManifest, bundledManifest()));
+      // A cached manifest is only a copy of the remote one; without a remote the bundled catalog wins.
+      const cached = manifestUrl()
+        ? validateManifest(await readJson(platformStore, STORAGE_KEYS.tracksManifest, bundledManifest()))
+        : bundledManifest();
       const prefs = await readJson<{ shuffle?: boolean; currentTrackId?: string | null }>(platformStore, STORAGE_KEYS.music, {});
       if (cancelled) return;
       const initial = cached.tracks.length ? cached : bundledManifest();
@@ -240,17 +275,25 @@ export function useMusicPlayer(mixer: MixerState) {
       stopFade();
       stopStream();
       stopSynth();
+      sessionRef.current?.dispose();
+      sessionRef.current = null;
     };
   }, [refreshQueue]);
 
   useEffect(() => {
+    if (sessionRef.current?.hasPlaylist()) sessionRef.current.setQueue(player.queue, playerRef.current.currentTrackId);
+  }, [player.queue]);
+
+  useEffect(() => {
+    // Switching the channel off and on again is a request to play, so it ends an earlier pause.
+    if (!lofiEnabled) userPausedRef.current = false;
     const shouldPlay = lofiEnabled && targetVolume > 0;
     if (!shouldPlay) {
       wantPlayRef.current = false;
       stopFade();
       setOutputVolume(0);
       audioRef.current?.pause();
-      nativeRef.current?.pause();
+      sessionRef.current?.stop();
       stopSynth();
       setPlayer((current) => (current.status === "playing" || current.status === "fallback" ? { ...current, status: "paused" } : current));
       return;
@@ -262,19 +305,31 @@ export function useMusicPlayer(mixer: MixerState) {
       return;
     }
 
-    if (playerRef.current.status === "playing" && (audioRef.current?.src || nativeRef.current)) {
+    if (playerRef.current.status === "playing" && (audioRef.current?.src || sessionRef.current?.hasPlaylist())) {
       setOutputVolume(targetVolume);
       return;
     }
 
-    if (playerRef.current.status === "loading") return;
+    if (playerRef.current.status === "loading" || !playerRef.current.queue.length) return;
 
     wantPlayRef.current = true;
     void playById(playerRef.current.currentTrackId ?? playerRef.current.queue[0] ?? null);
-  }, [lofiEnabled, playById, player.status, targetVolume]);
+  }, [lofiEnabled, playById, player.queue.length, player.status, targetVolume]);
 
   const advance = useCallback(
     (direction: 1 | -1) => {
+      const session = sessionRef.current;
+      if (session?.hasPlaylist()) {
+        userPausedRef.current = false;
+        session.step(direction);
+        if (targetVolume > 0) {
+          wantPlayRef.current = true;
+          session.setVolume(targetVolume);
+          session.play();
+          setPlayer((current) => ({ ...current, status: "playing" }));
+        }
+        return;
+      }
       const queue = playerRef.current.queue;
       const nextId =
         direction === 1
@@ -293,7 +348,7 @@ export function useMusicPlayer(mixer: MixerState) {
       wantPlayRef.current = true;
       void playById(nextId);
     },
-    [enterFallback, playById],
+    [enterFallback, playById, targetVolume],
   );
   advanceRef.current = advance;
 
@@ -302,7 +357,7 @@ export function useMusicPlayer(mixer: MixerState) {
     wantPlayRef.current = false;
     stopFade();
     audioRef.current?.pause();
-    nativeRef.current?.pause();
+    sessionRef.current?.pause();
     stopSynth();
     setPlayer((current) => ({ ...current, status: "paused" }));
   }, []);
@@ -316,9 +371,9 @@ export function useMusicPlayer(mixer: MixerState) {
       setPlayer((current) => ({ ...current, status: "playing" }));
       return;
     }
-    if (nativeRef.current) {
-      nativeRef.current.play();
-      fadeTo(targetVolume);
+    if (sessionRef.current?.hasPlaylist()) {
+      sessionRef.current.setVolume(targetVolume);
+      sessionRef.current.play();
       setPlayer((current) => ({ ...current, status: "playing" }));
       return;
     }

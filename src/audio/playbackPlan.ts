@@ -1,7 +1,6 @@
 import type { AudioTrackId, MixerState } from "@/domain/types";
 import { AUDIO_TRACK_IDS } from "@/domain/types";
 import { effectiveVolume } from "@/domain/mixer";
-import type { MusicPlaybackStatus } from "@/types/audio";
 
 export type PlaybackPlatform = "web" | "native";
 export type MusicSource = "stream" | "bundled" | "synth";
@@ -21,6 +20,25 @@ export function planMixerLayers(mixer: MixerState, available: (id: AudioTrackId)
   });
 }
 
+type LayerPlayer = { volume: number; playing: boolean; play: () => void; pause: () => void };
+
+/**
+ * Applies the plan to the ambient players. Ambient players must never take the media session:
+ * only the music playlist owns the lock screen and notification.
+ */
+export function applyMixerLayers(plan: LayerAction[], players: Partial<Record<AudioTrackId, LayerPlayer>>): void {
+  for (const layer of plan) {
+    const player = players[layer.id];
+    if (!player) continue;
+    player.volume = layer.volume;
+    if (layer.shouldPlay) {
+      if (!player.playing) player.play();
+    } else if (player.playing) {
+      player.pause();
+    }
+  }
+}
+
 type Seekable = { seekTo: (seconds: number) => Promise<void> };
 
 /**
@@ -35,17 +53,4 @@ export async function safeSeekTo(player: Seekable, seconds: number): Promise<boo
     console.warn("[audio] seekTo failed, continuing playback", error);
     return false;
   }
-}
-
-/** Pause is a user decision: a paused player must never be auto-restarted by an effect. */
-export function isPlaybackPaused(status: MusicPlaybackStatus): boolean {
-  return status === "paused";
-}
-
-export function nextStatusAfterPause(): MusicPlaybackStatus {
-  return "paused";
-}
-
-export function nextStatusAfterPlay(): MusicPlaybackStatus {
-  return "playing";
 }

@@ -2,15 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 
+import { AUDIO_MODE } from "@/audio/audioMode";
 import { AudioTrackManifest, CHIME_SOURCE } from "@/audio/AudioTrackManifest";
-import { planMixerLayers, safeSeekTo } from "@/audio/playbackPlan";
+import { applyMixerLayers, planMixerLayers, safeSeekTo } from "@/audio/playbackPlan";
 import { playSynthChime, startSynthTrack } from "@/audio/webSynthFallback";
-import { anyTrackAudible } from "@/domain/mixer";
 import { AUDIO_TRACK_IDS, type AudioTrackId, type MixerState } from "@/domain/types";
 
 type SynthHandle = { stop: () => void; setVolume: (volume: number) => void };
 
-export function useMixerEngine(mixer: MixerState) {
+/**
+ * `musicPlaying` re-runs the layers when music resumes: losing audio focus to another app pauses
+ * every player, and pressing Play (in the app or on the notification) should bring them back.
+ */
+export function useMixerEngine(mixer: MixerState, musicPlaying: boolean) {
   const players = useRef<Partial<Record<AudioTrackId, AudioPlayer>>>({});
   const synths = useRef<Partial<Record<AudioTrackId, SynthHandle>>>({});
   const chime = useRef<AudioPlayer | null>(null);
@@ -21,11 +25,7 @@ export function useMixerEngine(mixer: MixerState) {
 
     async function setup() {
       try {
-        await setAudioModeAsync({
-          playsInSilentMode: true,
-          shouldPlayInBackground: true,
-          interruptionMode: "mixWithOthers",
-        });
+        await setAudioModeAsync(AUDIO_MODE);
       } catch (error) {
         console.warn("[audio] audio mode unavailable, continuing", error);
       }
@@ -66,45 +66,24 @@ export function useMixerEngine(mixer: MixerState) {
   }, []);
 
   useEffect(() => {
-    const audible = anyTrackAudible(mixer);
     const plan = planMixerLayers(mixer, (id) => Boolean(players.current[id]));
-
+    applyMixerLayers(plan, players.current);
+    if (Platform.OS !== "web") return;
     for (const layer of plan) {
-      const player = players.current[layer.id];
-      if (player) {
-        player.volume = layer.volume;
-        if (layer.shouldPlay) {
-          if (!player.playing) player.play();
-        } else if (player.playing) {
-          player.pause();
+      if (players.current[layer.id]) continue;
+      if (layer.shouldPlay) {
+        if (!synths.current[layer.id]) {
+          const handle = startSynthTrack(layer.id, layer.volume);
+          if (handle) synths.current[layer.id] = handle;
+        } else {
+          synths.current[layer.id]?.setVolume(layer.volume);
         }
-      } else if (Platform.OS === "web") {
-        if (layer.shouldPlay) {
-          if (!synths.current[layer.id]) {
-            const handle = startSynthTrack(layer.id, layer.volume);
-            if (handle) synths.current[layer.id] = handle;
-          } else {
-            synths.current[layer.id]?.setVolume(layer.volume);
-          }
-        } else if (synths.current[layer.id]) {
-          synths.current[layer.id]?.stop();
-          delete synths.current[layer.id];
-        }
+      } else if (synths.current[layer.id]) {
+        synths.current[layer.id]?.stop();
+        delete synths.current[layer.id];
       }
     }
-
-    const lead = players.current.rain ?? players.current.fireplace ?? players.current.vinyl;
-    if (lead && Platform.OS !== "web") {
-      try {
-        lead.setActiveForLockScreen(audible, {
-          title: "Focus Lofi Room",
-          artist: "Ambient mixer",
-        });
-      } catch (error) {
-        console.warn("[audio] lock screen controls unavailable", error);
-      }
-    }
-  }, [mixer, isReady]);
+  }, [mixer, isReady, musicPlaying]);
 
   async function playChime() {
     if (chime.current) {

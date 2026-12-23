@@ -95,8 +95,8 @@ export function FocusRoomProvider({ children }: { children: ReactNode }) {
   timerRef.current = timer;
   const interactedRef = useRef(false);
 
-  const { playChime } = useMixerEngine(mixer);
   const musicPlayer = useMusicPlayer(mixer);
+  const { playChime } = useMixerEngine(mixer, musicPlayer.music.status === "playing");
 
   useEffect(() => {
     let cancelled = false;
