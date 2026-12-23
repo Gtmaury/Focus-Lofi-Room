@@ -1,4 +1,4 @@
-export type DockPopover = "scenes" | "mixer" | "tasks";
+export type DockPopover = "scenes" | "mixer" | "tasks" | "support";
 
 export function toggleDockPopover(current: DockPopover | null, next: DockPopover): DockPopover | null {
   return current === next ? null : next;

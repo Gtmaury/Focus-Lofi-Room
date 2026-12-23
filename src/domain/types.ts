@@ -73,6 +73,18 @@ export interface TipConfig {
   kofiUrl?: string;
   bmcUrl?: string;
   solAddress?: string;
+  binancePayId?: string;
+  binanceWalletAddress?: string;
+  binanceWalletNetwork?: string;
+  binanceReceive?: BinanceReceive;
 }
+
+/** A Binance Pay "Receive" link and the QR image that encodes it. */
+export interface BinanceReceive {
+  link: string;
+  qr: string;
+}
+
+export type TipOption = "kofi" | "bmc" | "sol" | "binanceLink" | "binancePay" | "binanceWallet";
 
 export const AUDIO_TRACK_IDS: AudioTrackId[] = ["lofi", "rain", "fireplace", "vinyl", "cafe"];

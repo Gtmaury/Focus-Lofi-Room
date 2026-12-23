@@ -1,4 +1,5 @@
 import { Platform, Pressable, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 import type { SceneTheme } from "@/theme/scenePalettes";
 import { glassSurface } from "@/theme/glass";
@@ -11,6 +12,9 @@ export function TopBar({
   locale,
   mobile,
   onToggleLocale,
+  onSupport,
+  supportLabel,
+  supportIconOnly,
   onLayout,
 }: {
   theme: SceneTheme;
@@ -19,6 +23,11 @@ export function TopBar({
   locale: "en" | "es";
   mobile: boolean;
   onToggleLocale: () => void;
+  /** Shows the coffee button; omit when there is no way to tip. */
+  onSupport?: () => void;
+  supportLabel: string;
+  /** For screens too narrow to fit the label beside the wordmark. */
+  supportIconOnly: boolean;
   onLayout: (height: number) => void;
 }) {
   return (
@@ -54,16 +63,34 @@ export function TopBar({
           </Text>
         )}
       </View>
-      <Pressable
-        testID="locale-toggle"
-        accessibilityLabel={locale === "en" ? "ES" : "EN"}
-        onPress={onToggleLocale}
-        style={[glassSurface(theme, 22), { width: 44, height: 44, alignItems: "center", justifyContent: "center" }]}
-      >
-        <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", fontSize: 12 }}>
-          {locale.toUpperCase()}
-        </Text>
-      </Pressable>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {onSupport ? (
+          <Pressable
+            testID="tip-button"
+            accessibilityLabel={supportLabel}
+            onPress={onSupport}
+            style={[
+              glassSurface(theme, 22),
+              { minWidth: 44, height: 44, paddingHorizontal: supportIconOnly ? 0 : 10, flexDirection: "row", gap: 5, alignItems: "center", justifyContent: "center" },
+            ]}
+          >
+            <Ionicons name="cafe-outline" size={supportIconOnly ? 18 : 16} color={theme.accent} />
+            {supportIconOnly ? null : (
+              <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "600", fontSize: 11 }}>{supportLabel}</Text>
+            )}
+          </Pressable>
+        ) : null}
+        <Pressable
+          testID="locale-toggle"
+          accessibilityLabel={locale === "en" ? "ES" : "EN"}
+          onPress={onToggleLocale}
+          style={[glassSurface(theme, 22), { width: 44, height: 44, alignItems: "center", justifyContent: "center" }]}
+        >
+          <Text style={{ color: COZY_DOCK_THEME.textPrimary, fontWeight: "700", fontSize: 12 }}>
+            {locale.toUpperCase()}
+          </Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
