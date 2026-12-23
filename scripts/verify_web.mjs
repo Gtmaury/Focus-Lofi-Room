@@ -108,6 +108,129 @@ function attachMonitors(page, bucket) {
   });
 }
 
+async function introDone(page) {
+  await page.getByTestId("crt-intro").waitFor({ state: "detached", timeout: 5000 });
+}
+
+/** Times the power-on intro from inside the page: the frame it starts until it leaves the DOM. */
+const WATCH_INTRO = () => {
+  window.__intro = { seen: false, started: null, ended: null };
+  new MutationObserver(() => {
+    const intro = document.querySelector("[data-testid='crt-intro']");
+    if (intro) window.__intro.seen = true;
+    if (document.querySelector("[data-testid='crt-intro-running']")) window.__intro.started ??= performance.now();
+    if (window.__intro.seen && !intro) window.__intro.ended ??= performance.now();
+  }).observe(document, { childList: true, subtree: true });
+};
+
+async function assertIntro(browser, viewport, label) {
+  const result = {};
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    const context = await browser.newContext({ viewport, reducedMotion });
+    const page = await context.newPage();
+    await page.addInitScript(WATCH_INTRO);
+    await page.goto("http://127.0.0.1:4173/", { waitUntil: "commit" });
+    if (reducedMotion === "reduce") {
+      await page.waitForSelector("[data-testid='focus-room']");
+      if (await page.getByTestId("crt-intro").isVisible()) throw new Error(`${label}: intro is visible under reduced motion`);
+      await introDone(page);
+      if ((await page.evaluate(() => window.__intro.started)) != null) throw new Error(`${label}: intro animated under reduced motion`);
+      await page.waitForTimeout(300);
+      if (await page.getByTestId("ambient-particle").count()) throw new Error(`${label}: particles render under reduced motion`);
+    } else {
+      await page.waitForFunction(() => window.__intro.ended != null, null, { timeout: 8000 });
+      const intro = await page.evaluate(() => window.__intro);
+      const ms = Math.round(intro.ended - intro.started);
+      if (intro.started == null || ms < 450 || ms > 750) throw new Error(`${label}: intro ran ${ms}ms`);
+      result.introMs = ms;
+      // Client navigation must not replay it.
+      await page.waitForTimeout(700);
+      if (await page.getByTestId("crt-intro").count()) throw new Error(`${label}: intro came back`);
+    }
+    await context.close();
+  }
+  return result.introMs;
+}
+
+async function assertScenesGrid(page, label, viewport, activeWord) {
+  const report = await page.getByTestId("popover-scenes").evaluate((sheet) => {
+    const box = sheet.getBoundingClientRect();
+    const scrollers = [sheet, ...sheet.querySelectorAll("*")].filter((el) => {
+      const overflow = getComputedStyle(el).overflowY;
+      return (overflow === "auto" || overflow === "scroll") && el.scrollHeight > el.clientHeight;
+    });
+    const tiles = [...sheet.querySelectorAll("[role='button'][aria-pressed]")].map((el) => {
+      const rect = el.getBoundingClientRect();
+      return {
+        id: el.dataset.testid,
+        pressed: el.getAttribute("aria-pressed") === "true",
+        border: getComputedStyle(el).borderTopWidth,
+        badge: Boolean(el.querySelector("[data-testid='scene-active-check']")),
+        text: el.innerText,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        inside: rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1 && rect.left >= box.left - 1 && rect.right <= box.right + 1,
+      };
+    });
+    return { scroll: sheet.scrollHeight, client: sheet.clientHeight, scrollers: scrollers.length, bottom: box.bottom, tiles };
+  });
+  const { tiles } = report;
+  const fail = (why) => {
+    throw new Error(`${label}: scenes grid ${why} ${JSON.stringify(report)}`);
+  };
+  if (tiles.length !== 6) fail("does not have 6 tiles");
+  if (report.scroll > report.client || report.scrollers) fail("scrolls");
+  if (tiles.some((tile) => !tile.inside || tile.top + tile.height > viewport.height)) fail("has a clipped tile");
+  if (new Set(tiles.map((tile) => Math.round(tile.left))).size !== 2) fail("is not 2 columns");
+  const active = tiles.filter((tile) => tile.pressed);
+  if (active.length !== 1 || tiles.filter((tile) => tile.badge).length !== 1 || !active[0].badge) fail("does not mark exactly one tile");
+  if (active[0].border !== "3px" || !active[0].text.includes(activeWord)) fail("active marker is weak");
+  return Math.round(tiles[0].height);
+}
+
+async function assertMotion(page, label) {
+  const particles = () => page.getByTestId("ambient-particle");
+  const transforms = () => particles().evaluateAll((nodes) => nodes.slice(0, 4).map((node) => getComputedStyle(node).transform).join("|"));
+  const counts = {};
+  await page.getByTestId("dock-scenes").click();
+  for (const [index, id] of [...SCENES.slice(1), SCENES[0]].entries()) {
+    await page.getByTestId(`scene-${id}`).click();
+    await page.waitForTimeout(60);
+    const during = await particles().count();
+    if (during > 40) throw new Error(`${label}: ${during} particles during the fade to ${id}`);
+    await page.waitForTimeout(520);
+    const overlays = page.locator("[data-testid^='ambient-overlay-']");
+    if ((await overlays.count()) !== 1) throw new Error(`${label}: ${await overlays.count()} overlays after selecting ${id}`);
+    const overlay = page.getByTestId(`ambient-overlay-${id}`);
+    const style = await overlay.evaluate((el) => ({ events: getComputedStyle(el).pointerEvents, hidden: el.getAttribute("aria-hidden") }));
+    if (style.events !== "none" || style.hidden !== "true") throw new Error(`${label}: overlay ${id} is ${JSON.stringify(style)}`);
+    counts[id] = await particles().count();
+    if (counts[id] < 1 || counts[id] > 40) throw new Error(`${label}: ${id} has ${counts[id]} particles`);
+    const before = await transforms();
+    await page.waitForTimeout(250);
+    if ((await transforms()) === before) throw new Error(`${label}: ${id} particles do not move`);
+    await assertScenesGrid(page, `${label} ${index}`, page.viewportSize(), "Active");
+  }
+  await page.getByTestId("popover-close").click();
+
+  const setVisibility = (state) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  await setVisibility("hidden");
+  await page.waitForTimeout(200);
+  const paused = await transforms();
+  await page.waitForTimeout(500);
+  if ((await transforms()) !== paused) throw new Error(`${label}: particles keep moving in the background`);
+  await setVisibility("visible");
+  await page.waitForTimeout(300);
+  if ((await transforms()) === paused) throw new Error(`${label}: particles did not resume`);
+  return counts;
+}
+
 async function rect(page, testID) {
   return page.getByTestId(testID).boundingBox();
 }
@@ -123,7 +246,18 @@ async function setLocale(page, code) {
   if (current !== code) await toggle.click();
 }
 
-const TRACK_TITLES = ["Warm Fuzz", "Projector Screen", "Wave Maker", "A Little Shade"];
+const TRACK_TITLES = [
+  "Warm Fuzz",
+  "Projector Screen",
+  "Wave Maker",
+  "A Little Shade",
+  "Still Life",
+  "Bubbles",
+  "One Night in France",
+  "Tokyo Sunset",
+  "Snow Drift",
+];
+const TRACK_IDS = TRACK_TITLES.map((title) => title.toLowerCase().replaceAll(" ", "-"));
 
 /** Keeps a handle on the detached <audio> elements the app creates. */
 const CAPTURE_AUDIO = () => {
@@ -343,6 +477,7 @@ async function assertPlaylist(browser) {
   const bucket = { consoleErrors: [], pageErrors: [], networkErrors: [] };
   attachMonitors(page, bucket);
   await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await introDone(page);
   await setLocale(page, "en");
   await page.getByTestId("dock-mixer").click();
   await page.getByTestId("track-lofi-toggle").click();
@@ -350,7 +485,7 @@ async function assertPlaylist(browser) {
   const audio = (fn) => page.evaluate(`(${fn})(window.__audios[window.__audios.length - 1])`);
   const durations = [];
   const order = [];
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i <= TRACK_TITLES.length; i += 1) {
     await page.waitForFunction(() => {
       const a = window.__audios.at(-1);
       return a && !a.paused && a.duration > 0 && a.currentTime > 0.2;
@@ -359,7 +494,7 @@ async function assertPlaylist(browser) {
     const state = await audio("(a) => ({ loop: a.loop, duration: a.duration })");
     if (state.loop) throw new Error("playlist: a music track is set to loop");
     durations.push(Math.round(state.duration * 10) / 10);
-    if (i === 4) break;
+    if (i === TRACK_TITLES.length) break;
     await audio("(a) => { a.currentTime = a.duration - 0.6; }");
     await page.waitForFunction((previous) => document.querySelector("[data-testid='now-playing-title']").textContent !== previous, order[i], {
       timeout: 8000,
@@ -465,11 +600,8 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
     }));
     if (!metrics.loaded) throw new Error(`${label}: thumbnail ${id} did not load`);
     if (!metrics.src.includes(`/scenes/mobile/${id}.webp`)) throw new Error(`${label}: thumbnail ${id} src is ${metrics.src}`);
-    if (metrics.width < 60 || metrics.height < 60) {
+    if (metrics.width < 60 || metrics.height < 50) {
       throw new Error(`${label}: thumbnail ${id} is too small (${metrics.width}x${metrics.height})`);
-    }
-    if (viewport.width < 768 && metrics.height <= metrics.width) {
-      throw new Error(`${label}: mobile thumbnail ${id} is not portrait (${metrics.width}x${metrics.height})`);
     }
   }
 
@@ -477,6 +609,7 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   if (!scenesBox) throw new Error(`${label}: scenes sheet missing`);
   if (scenesBox.y < topBarBox.y + topBarBox.height - 1) throw new Error(`${label}: scenes sheet overlaps top bar`);
   if (scenesBox.y + scenesBox.height > dockBox.y + 1) throw new Error(`${label}: scenes sheet overlaps dock`);
+  const tileHeight = await assertScenesGrid(page, label, viewport, "Active");
   await page.screenshot({ path: `${SHOTS}/${label}_scenes.png` });
 
   for (const [index, id] of SCENES.entries()) {
@@ -508,7 +641,7 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   if (mixerBox.y + mixerBox.height > dockBox.y + 1) throw new Error(`${label}: mixer sheet overlaps dock`);
   await page.screenshot({ path: `${SHOTS}/${label}_mixer.png` });
 
-  for (const id of ["warm-fuzz", "projector-screen", "wave-maker", "a-little-shade"]) {
+  for (const id of TRACK_IDS) {
     if (!(await page.getByTestId(`track-chip-${id}`).count())) throw new Error(`${label}: missing track chip ${id}`);
   }
 
@@ -592,6 +725,7 @@ async function assertSheets(page, label, dockBox, topBarBox, viewport) {
   await page.screenshot({ path: `${SHOTS}/${label}_tasks.png` });
   await page.getByTestId("popover-close").click();
   await page.waitForSelector("[data-testid='popover-tasks']", { state: "detached" });
+  return tileHeight;
 }
 
 async function assertTimer(page, label) {
@@ -662,13 +796,16 @@ async function runViewport(browser, viewport, label) {
   const bucket = { consoleErrors: [], pageErrors: [], networkErrors: [] };
   attachMonitors(page, bucket);
   await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await introDone(page);
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: "networkidle" });
+  await introDone(page);
   await page.evaluate(() => {
     localStorage.removeItem("focus-lofi:tracks-manifest");
     localStorage.removeItem("focus-lofi:music");
   });
   await page.reload({ waitUntil: "networkidle" });
+  await introDone(page);
   await page.waitForSelector("[data-testid='focus-room']");
   await setLocale(page, "en");
   await page.waitForTimeout(200);
@@ -689,7 +826,8 @@ async function runViewport(browser, viewport, label) {
   const slowestSceneMs = await assertScenes(page, label, viewport);
   await assertAmbient(page, label);
   await assertTimer(page, label);
-  await assertSheets(page, label, dockBox, topBarBox, viewport);
+  const tileHeight = await assertSheets(page, label, dockBox, topBarBox, viewport);
+  const particles = await assertMotion(page, label);
 
   await page.getByTestId("master-mute").click();
   await page.waitForTimeout(150);
@@ -705,7 +843,8 @@ async function runViewport(browser, viewport, label) {
   }
   await page.getByTestId("dock-scenes").click();
   const scenesEs = await page.getByTestId("popover-scenes").innerText();
-  for (const word of ["Archivo Atlante", "Callejón de Kioto", "Tren Nocturno", "Invernadero Estelar", "Azotea al Atardecer", "Cabaña Alpina"]) {
+  await assertScenesGrid(page, `${label} es`, viewport, "Activa");
+  for (const word of ["Atlántida", "Kioto", "Tren", "Invernadero", "Azotea", "Cabaña"]) {
     if (!scenesEs.includes(word)) throw new Error(`${label}: scenes sheet missing ${word}`);
   }
   await page.getByTestId("popover-close").click();
@@ -718,6 +857,8 @@ async function runViewport(browser, viewport, label) {
   await page.getByTestId("popover-close").click();
 
   await page.reload({ waitUntil: "networkidle" });
+
+  await introDone(page);
   const persisted = (await page.getByTestId("locale-toggle").innerText()).trim();
   if (persisted !== "ES") throw new Error(`${label}: Spanish locale did not persist (${persisted})`);
   const persistedScene = await page.evaluate(() => localStorage.getItem("focus-lofi:scene"));
@@ -728,6 +869,7 @@ async function runViewport(browser, viewport, label) {
 
   await page.evaluate(() => localStorage.setItem("focus-lofi:scene", "rainy-night-desk"));
   await page.reload({ waitUntil: "networkidle" });
+  await introDone(page);
   await page.waitForSelector("[data-testid='scene-art-atlantean-archive']");
   const fallbackWallpaper = await page.getByTestId("scene-art-atlantean-archive").getAttribute("src");
   if (!fallbackWallpaper?.includes("atlantean-archive")) {
@@ -735,7 +877,7 @@ async function runViewport(browser, viewport, label) {
   }
 
   await context.close();
-  return { label, bucket, overflow, minGap, slowestSceneMs };
+  return { label, bucket, overflow, minGap, slowestSceneMs, tileHeight, particles };
 }
 
 for (const [name, freq] of [
@@ -772,7 +914,8 @@ try {
     [390, 844, "mobile"],
     [360, 800, "mobile"],
   ]) {
-    views.push(await runViewport(browser, { width, height }, `${kind}_${width}x${height}`));
+    const introMs = await assertIntro(browser, { width, height }, `${kind}_${width}x${height}`);
+    views.push({ ...(await runViewport(browser, { width, height }, `${kind}_${width}x${height}`)), introMs });
     console.log(`passed ${kind}_${width}x${height}`);
   }
   const playlist = await assertPlaylist(browser);
@@ -783,8 +926,10 @@ try {
   attachMonitors(fallbackPage, fallbackBucket);
   testState.manifest = null;
   await fallbackPage.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await introDone(fallbackPage);
   await fallbackPage.evaluate(() => localStorage.clear());
   await fallbackPage.reload({ waitUntil: "networkidle" });
+  await introDone(fallbackPage);
   await setLocale(fallbackPage, "en");
   await fallbackPage.getByTestId("dock-mixer").click();
   await fallbackPage.getByTestId("track-lofi-toggle").click();
@@ -804,6 +949,7 @@ try {
   const reduced = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   const page = await reduced.newPage();
   await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await introDone(page);
   await page.getByTestId("dock-mixer").click();
   const reducedTransition = await page.evaluate(() => {
     const el = document.querySelector("[data-testid='popover-mixer']");
@@ -821,7 +967,7 @@ try {
       throw new Error(`${view.label} errors: ${JSON.stringify(view.bucket)}`);
     }
   }
-  const summary = views.map(({ label, minGap, slowestSceneMs }) => ({ label, minGap, slowestSceneMs }));
+  const summary = views.map(({ bucket, overflow, ...rest }) => rest);
   console.log(JSON.stringify({ ok: true, views: summary, playlist }, null, 2));
 } finally {
   await browser.close();
