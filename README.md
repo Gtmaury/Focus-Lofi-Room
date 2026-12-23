@@ -62,7 +62,12 @@ See `.env.example`.
 | `EXPO_PUBLIC_KOFI_URL` | Optional Ko-fi URL |
 | `EXPO_PUBLIC_BMC_URL` | Optional Buy Me a Coffee URL |
 | `EXPO_PUBLIC_SOL_TIP_ADDRESS` | Optional USDT-SOL tip address with one-click copy |
+| `EXPO_PUBLIC_BINANCE_PAY_ID` | Optional Binance Pay ID with one-click copy |
+| `EXPO_PUBLIC_BINANCE_WALLET_ADDRESS` | Optional Binance wallet address with one-click copy |
+| `EXPO_PUBLIC_BINANCE_WALLET_NETWORK` | Network of that wallet address, shown next to it |
 | `EXPO_PUBLIC_TRACKS_MANIFEST_URL` | Optional remote `tracks.json` for the streaming lofi playlist |
+
+The **Buy me a coffee** button (top bar) and its panel exist only on web (mobile and desktop) and only when at least one destination is set. Binance Pay is built in: the Binance Pay link lives in `src/tips/binanceReceive.web.ts` and its QR in `public/binance-pay-qr.png`, so the web build shows it unless `EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS=false`. Native builds contain neither. `EXPO_PUBLIC_*` values are baked into the bundle at build time, so treat them as public.
 
 ## Android / EAS
 
@@ -74,6 +79,10 @@ npx eas-cli build --platform android --profile production
 ```
 
 `preview` builds an APK with tips enabled. `production` builds an AAB with `EXPO_PUBLIC_ENABLE_EXTERNAL_TIPS="false"` so Play submission stays policy-safe until Google Play Billing is wired.
+
+## Google Play release
+
+The **Android Play AAB** workflow builds a signed universal `.aab` with external tips forced off. See [docs/play-release-guide.md](docs/play-release-guide.md) and [docs/play-store-listing.md](docs/play-store-listing.md); store artwork lives in [store-assets/play](store-assets/play/README.md).
 
 ## Android preview APK and Appetize.io
 
